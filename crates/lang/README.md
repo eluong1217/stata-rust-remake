@@ -13,3 +13,7 @@ Tricky cases whose exact Stata output is not yet known live in `tests/corpus` as
 `MacroStore` holds local and global macros. `expand(text)` substitutes `` `name' ``, `$name` and `${name}` (inner macros first, values re-expanded unless wrapped in `macval()`), passes compound quotes through, applies `++x`/`x++`/`--x`/`x--`, and evaluates inline `` `: fn ...' `` extended functions. `define(scope, body)` handles the text after `local`/`global`: plain or quoted values, `++x`/`--x`, and `: word count`, `: word # of`, `: list ...`. `= exp` definitions return `ExpressionUnsupported` until the expression evaluator lands.
 
 `tests/corpus/macro_*.do` cases use only `local`, `global` and `display` with a single string literal. Each has a `.out` file holding the display output lines, one per `display`, or `NEEDS_STATA_OUTPUT` until the maintainer runs Stata.
+
+## Command grammar
+
+`parse_command(text, line)` parses one logical line into a `Command`: `quietly`/`noisily`/`capture` and `by`/`bysort varlist [, options]:` prefixes, the command name, the varlist-position `arguments`, `= exp`, `if`, `in`, `[weight=exp]` and `, options` (each `name` or `name(argument)`). Clauses are found only outside quotes, compound quotes, parentheses and brackets. `raw` keeps the text after the command name; `local`, `global`, `display`, `foreach`, `forvalues`, `while`, `if` and `else` have free syntax, so only `raw` is filled for them. Errors are `ParseError`s with line and 1-based column. Expressions, ranges and varlists stay as text for later stages.
