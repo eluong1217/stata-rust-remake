@@ -23,6 +23,8 @@ pub enum DataError {
         name: String,
         storage_type: StorageType,
     },
+    #[error("internal error: {0}")]
+    Internal(String),
 }
 
 impl DataError {
@@ -34,6 +36,7 @@ impl DataError {
             DataError::InvalidStorageType(_) => 198,
             DataError::LengthMismatch { .. } => 459,
             DataError::TypeMismatch { .. } => 109,
+            DataError::Internal(_) => 198,
         }
     }
 }

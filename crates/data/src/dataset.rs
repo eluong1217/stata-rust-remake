@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use arrow_array::{new_null_array, Array, ArrayRef, LargeStringArray, StringArray};
+use arrow_array::{new_null_array, Array, ArrayRef, LargeStringArray, StringArray, UInt64Array};
+use arrow_select::take::take;
 
 use crate::error::DataError;
 use crate::name::validate_name;
@@ -135,6 +136,52 @@ impl Dataset {
         for key in self.sorted_by.iter_mut().filter(|key| *key == old) {
             *key = new.to_string();
         }
+        Ok(())
+    }
+
+    pub fn retain_rows(&mut self, keep: &[bool]) -> Result<(), DataError> {
+        if keep.len() != self.n_obs {
+            return Err(DataError::Internal(format!(
+                "row mask has {} entries; dataset has {} observations",
+                keep.len(),
+                self.n_obs
+            )));
+        }
+        let rows: UInt64Array = keep
+            .iter()
+            .enumerate()
+            .filter(|(_, &kept)| kept)
+            .map(|(row, _)| Some(row as u64))
+            .collect();
+        let columns = self
+            .columns
+            .iter()
+            .map(|column| take(column.as_ref(), &rows, None))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| DataError::Internal(error.to_string()))?;
+        self.columns = columns;
+        self.n_obs = rows.len();
+        Ok(())
+    }
+
+    pub fn reorder_variables(&mut self, order: &[&str]) -> Result<(), DataError> {
+        let mut positions = Vec::with_capacity(order.len());
+        for name in order {
+            positions.push(self.require_position(name)?);
+        }
+        let mut seen = positions.clone();
+        seen.sort_unstable();
+        seen.dedup();
+        if seen.len() != self.variables.len() || positions.len() != seen.len() {
+            return Err(DataError::Internal(
+                "variable order must list every variable once".to_string(),
+            ));
+        }
+        self.variables = positions
+            .iter()
+            .map(|&i| self.variables[i].clone())
+            .collect();
+        self.columns = positions.iter().map(|&i| self.columns[i].clone()).collect();
         Ok(())
     }
 
@@ -375,6 +422,31 @@ mod tests {
         assert_eq!(ds.n_obs(), 4);
         ds.add_missing_variable("x", StorageType::Float).unwrap();
         assert_eq!(ds.column("x").unwrap().len(), 4);
+    }
+
+    #[test]
+    fn retain_rows_keeps_masked_rows() {
+        let mut ds = sample();
+        ds.retain_rows(&[true, false, true]).unwrap();
+        assert_eq!(ds.n_obs(), 2);
+        let name = ds.column("name").unwrap();
+        let name = name.as_any().downcast_ref::<StringArray>().unwrap();
+        assert_eq!(name.iter().collect::<Vec<_>>(), [Some("a"), Some("ccc")]);
+        assert!(ds.retain_rows(&[true]).is_err());
+    }
+
+    #[test]
+    fn reorder_variables_permutes_columns() {
+        let mut ds = sample();
+        ds.reorder_variables(&["price", "id", "name"]).unwrap();
+        assert_eq!(
+            ds.variable_names().collect::<Vec<_>>(),
+            ["price", "id", "name"]
+        );
+        assert_eq!(ds.storage_type("price").unwrap(), StorageType::Double);
+        assert_eq!(ds.column("price").unwrap().len(), 3);
+        assert!(ds.reorder_variables(&["id"]).is_err());
+        assert!(ds.reorder_variables(&["id", "id", "name"]).is_err());
     }
 
     #[test]

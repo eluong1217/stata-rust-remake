@@ -47,7 +47,10 @@ Generated from tickets.csv.
 ## Phase 5 Commands
 
 - T050: Command registry
-- T051: Core data management
+- T051a: Data management: session state and structural commands
+- T051b: Data management: generate, replace, sort, gsort
+- T051c: Data management: use and save
+- T051d: Data management: describe and list
 - T052: Labels and formats
 - T053: egen core
 - T054: merge and append

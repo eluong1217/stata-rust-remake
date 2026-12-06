@@ -6,4 +6,10 @@ license.workspace = true
 description = "opendo commands crate"
 
 [dependencies]
+opendo-data = { path = "../data" }
+opendo-eval = { path = "../eval" }
 opendo-lang = { path = "../lang" }
+
+
+[dev-dependencies]
+arrow-array = "60.2.0"

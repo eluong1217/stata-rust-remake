@@ -676,6 +676,9 @@ version = "0.1.0"
 name = "opendo-commands"
 version = "0.1.0"
 dependencies = [
+ "arrow-array",
+ "opendo-data",
+ "opendo-eval",
  "opendo-lang",
 ]
 
