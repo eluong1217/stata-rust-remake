@@ -2,6 +2,7 @@ mod describe;
 mod error;
 mod export;
 mod list;
+mod mcp;
 
 use std::fs::File;
 use std::io::BufReader;
@@ -14,6 +15,7 @@ pub use describe::describe;
 pub use error::CliError;
 pub use export::{export, ExportFormat};
 pub use list::list;
+pub use mcp::McpServer;
 
 pub struct Loaded {
     pub dataset: Dataset,
