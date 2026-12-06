@@ -1,3 +1,5 @@
+mod aggregate;
+mod convert;
 mod describe;
 mod display;
 mod generate;
@@ -6,7 +8,10 @@ mod select;
 mod sorting;
 mod state;
 mod structural;
+mod support;
 
+pub use aggregate::register_aggregation;
+pub use convert::register_conversion;
 pub use describe::register_describe;
 pub use generate::register_generation;
 pub use io::register_io;
