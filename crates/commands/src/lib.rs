@@ -2,10 +2,14 @@ mod describe;
 mod display;
 mod generate;
 mod io;
+mod moments;
 mod select;
 mod sorting;
 mod state;
 mod structural;
+mod summarize;
+mod tabstat;
+mod tabulate;
 
 pub use describe::register_describe;
 pub use generate::register_generation;
@@ -13,6 +17,7 @@ pub use io::register_io;
 pub use sorting::register_sorting;
 pub use state::DataState;
 pub use structural::register_structural;
+pub use summarize::register_statistics;
 
 use opendo_lang::{parse_command, Command, Context, StataError};
 

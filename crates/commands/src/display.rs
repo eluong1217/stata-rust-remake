@@ -99,7 +99,7 @@ fn trim_zeros(text: &str) -> &str {
     }
 }
 
-fn fixed_text(value: f64, digits: usize) -> String {
+pub(crate) fn fixed_text(value: f64, digits: usize) -> String {
     let decimals = (digits as i32 - 1 - exponent_of(value, digits)).max(0) as usize;
     let text = format!("{value:.decimals$}");
     let trimmed = trim_zeros(&text);
