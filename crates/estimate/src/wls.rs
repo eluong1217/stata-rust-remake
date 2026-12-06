@@ -114,7 +114,7 @@ fn matmul(a: &[Vec<f64>], b: &[Vec<f64>]) -> Vec<Vec<f64>> {
         .collect()
 }
 
-fn solve(a: &[Vec<f64>], rhs: &[f64]) -> Option<Vec<f64>> {
+pub(crate) fn solve(a: &[Vec<f64>], rhs: &[f64]) -> Option<Vec<f64>> {
     let k = rhs.len();
     let mut m: Vec<Vec<f64>> = a
         .iter()

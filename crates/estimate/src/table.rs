@@ -20,6 +20,15 @@ fn trim_fraction(s: String) -> String {
     }
 }
 
+fn drop_leading_zero(s: String) -> String {
+    match s.strip_prefix("-0.") {
+        Some(rest) => format!("-.{rest}"),
+        None => s
+            .strip_prefix("0.")
+            .map_or(s.clone(), |rest| format!(".{rest}")),
+    }
+}
+
 pub(crate) fn fit_g9(x: f64) -> String {
     if x == 0.0 {
         return "0".to_string();
@@ -32,7 +41,7 @@ pub(crate) fn fit_g9(x: f64) -> String {
     }
     (0..=8usize)
         .rev()
-        .map(|decimals| trim_fraction(format!("{x:.decimals$}").replacen("0.", ".", 1)))
+        .map(|decimals| trim_fraction(drop_leading_zero(format!("{x:.decimals$}"))))
         .find(|s| s.len() <= 9)
         .unwrap_or_else(|| scientific(x))
 }
@@ -91,4 +100,17 @@ pub fn coefficient_table(fit: &OlsFit, depvar: &str, names: &[String], level: f6
     }
     out.push(rule());
     out.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit_g9;
+
+    #[test]
+    fn g9_keeps_integer_digits_and_drops_only_leading_zero() {
+        assert_eq!(fit_g9(10.91894114), "10.918941");
+        assert_eq!(fit_g9(0.25), ".25");
+        assert_eq!(fit_g9(-0.25), "-.25");
+        assert_eq!(fit_g9(100.5), "100.5");
+    }
 }
