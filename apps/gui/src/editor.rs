@@ -55,7 +55,19 @@ fn layout_job(text: &str, shell: &Shell) -> LayoutJob {
 }
 
 impl Editor {
+    pub fn pick(&mut self) {
+        let picked = rfd::FileDialog::new()
+            .add_filter("do-files", &["do", "ado"])
+            .add_filter("all files", &["*"])
+            .pick_file();
+        if let Some(path) = picked {
+            self.path = path.display().to_string();
+            self.open();
+        }
+    }
+
     pub fn open(&mut self) {
+        self.path = self.path.trim().trim_matches('"').to_string();
         match std::fs::read_to_string(&self.path) {
             Ok(text) => {
                 self.text = text;
@@ -66,6 +78,15 @@ impl Editor {
     }
 
     pub fn save(&mut self) {
+        if self.path.trim().is_empty() {
+            match rfd::FileDialog::new()
+                .add_filter("do-files", &["do"])
+                .save_file()
+            {
+                Some(path) => self.path = path.display().to_string(),
+                None => return,
+            }
+        }
         self.status = match std::fs::write(&self.path, &self.text) {
             Ok(()) => format!("saved {}", self.path),
             Err(error) => format!("cannot save {}: {error}", self.path),
@@ -77,8 +98,8 @@ impl Editor {
         let mut run_file = false;
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.path).hint_text("path.do"));
-            if ui.button("Open").clicked() {
-                self.open();
+            if ui.button("Open...").clicked() {
+                self.pick();
             }
             if ui.button("Save").clicked() {
                 self.save();

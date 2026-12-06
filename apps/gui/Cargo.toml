@@ -14,3 +14,4 @@ opendo-lang = { path = "../../crates/lang" }
 opendo-output = { path = "../../crates/output" }
 arrow-array = "60.2.0"
 eframe = "0.31"
+rfd = "0.18.0"
