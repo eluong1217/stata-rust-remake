@@ -32,3 +32,11 @@ jobs:
         run: cargo xtask check-layers
       - name: Corpus
         run: cargo xtask corpus verify
+      - name: Scorecard
+        run: cargo xtask scorecard
+      - name: Upload scorecard
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: scorecard
+          path: scorecard/SCORECARD.md

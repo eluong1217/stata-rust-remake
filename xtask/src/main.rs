@@ -1,6 +1,7 @@
 mod corpus;
 mod frequency;
 mod layers;
+mod scorecard;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -21,12 +22,16 @@ fn main() -> ExitCode {
             let args: Vec<String> = std::env::args().skip(2).collect();
             ExitCode::from(corpus::run(&args) as u8)
         }
+        Some("scorecard") => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            ExitCode::from(scorecard::run(&args) as u8)
+        }
         Some("frequency") => {
             let args: Vec<String> = std::env::args().skip(2).collect();
             ExitCode::from(frequency::run(&args) as u8)
         }
         _ => {
-            eprintln!("usage: cargo xtask <check-layers|corpus|frequency>");
+            eprintln!("usage: cargo xtask <check-layers|corpus|frequency|scorecard>");
             ExitCode::from(2)
         }
     }
