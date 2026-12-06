@@ -5,7 +5,7 @@ use opendo_lang::{Command, Context, StataError};
 
 use crate::dist::{chi2_upper_tail, f_upper_tail, normal_quantile, normal_two_sided_p};
 use crate::regress::{estimate_error, numeric_column, sample};
-use crate::table::{fit_g, fit_g9};
+use crate::table::{fit_g, fit_g9, fit_g_width};
 use crate::{coefficient_table, fixed_effects, random_effects, EStore, OlsFit, PanelFit};
 
 const PANEL_CHAR: &str = "_TSpanel";
@@ -341,12 +341,12 @@ fn z_table(fit: &PanelFit, depvar: &str, names: &[String], level: f64) -> Vec<St
 
 fn variance_rows(fit: &PanelFit) -> Vec<String> {
     vec![
-        format!("{:>12} |{:>11}", "sigma_u", fit_g(fit.sigma_u, 9)),
-        format!("{:>12} |{:>11}", "sigma_e", fit_g(fit.sigma_e, 9)),
+        format!("{:>12} |{:>11}", "sigma_u", fit_g_width(fit.sigma_u, 8, 10)),
+        format!("{:>12} |{:>11}", "sigma_e", fit_g_width(fit.sigma_e, 8, 10)),
         format!(
             "{:>12} |{:>11}   (fraction of variance due to u_i)",
             "rho",
-            fit_g(fit.rho, 9)
+            fit_g_width(fit.rho, 8, 10)
         ),
         "-".repeat(78),
     ]
