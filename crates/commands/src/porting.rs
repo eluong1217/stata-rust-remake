@@ -134,6 +134,8 @@ fn import_delimited(
     }
     let (vars, obs) = (data.n_vars(), data.n_obs());
     install(state, data, file);
+    state.source = None;
+    state.changed = true;
     if !context.quiet {
         state.print(&format!("({vars} vars, {obs} obs)"));
     }
@@ -261,8 +263,12 @@ impl StataCommand<DataState> for Export {
         let delimiter = delimiter(command)?;
         let file = &target.file;
         let path = resolve(state, file);
-        if path.exists() && !has_flag(command, "replace") {
+        let replace = has_flag(command, "replace");
+        if path.exists() && !replace {
             return Err(StataError::new(602, format!("file {file} already exists")));
+        }
+        if replace && !path.exists() && !context.quiet {
+            state.print(&format!("(note: file {file} not found)"));
         }
         let mut data = state.data.clone();
         if has_row_selection(command) {

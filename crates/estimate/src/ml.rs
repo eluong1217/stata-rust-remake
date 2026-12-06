@@ -302,7 +302,7 @@ pub fn binary_ml(
         }
     };
     let chi2 = match vce {
-        Vce::Ols => 2.0 * (maximum.ll - ll_0),
+        Vce::Ols if constant => 2.0 * (maximum.ll - ll_0),
         _ => wald_f(&maximum.b[..df_m], &core) * df_m as f64,
     };
 

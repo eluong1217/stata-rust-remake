@@ -99,9 +99,9 @@ fn csv_infers_types_and_missing() {
     let dataset = read_csv(CSV.as_bytes()).expect("csv");
     assert_eq!(dataset.n_obs(), 3);
     assert_eq!(dataset.storage_type("id"), Ok(StorageType::Byte));
-    assert_eq!(dataset.storage_type("price"), Ok(StorageType::Double));
+    assert_eq!(dataset.storage_type("price"), Ok(StorageType::Float));
     assert_eq!(dataset.storage_type("name"), Ok(StorageType::Str(4)));
-    assert_eq!(dataset.storage_type("big"), Ok(StorageType::Double));
+    assert_eq!(dataset.storage_type("big"), Ok(StorageType::Float));
     assert_eq!(dataset.storage_type("flag"), Ok(StorageType::Byte));
     let flag = numbers(&dataset, "flag");
     assert_eq!(flag[0].missing_code().and_then(|c| c.letter()), Some('a'));
