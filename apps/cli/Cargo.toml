@@ -1,0 +1,8 @@
+[package]
+name = "opendo-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "opendo cli app"
+
+[dependencies]
