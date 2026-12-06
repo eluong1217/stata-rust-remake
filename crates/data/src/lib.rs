@@ -11,7 +11,7 @@ mod sort;
 mod storage;
 mod variable;
 
-pub use csv_io::{read_csv, write_csv};
+pub use csv_io::{dataset_from_cells, read_csv, read_delimited, write_csv, write_delimited};
 pub use dataset::Dataset;
 pub use dta_bridge::{dataset_from_dta, dataset_to_dta};
 pub use error::DataError;

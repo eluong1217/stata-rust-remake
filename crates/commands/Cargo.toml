@@ -6,6 +6,7 @@ license.workspace = true
 description = "opendo commands crate"
 
 [dependencies]
+calamine = "0.39.0"
 opendo-data = { path = "../data" }
 opendo-dta = { path = "../dta" }
 opendo-eval = { path = "../eval" }
@@ -14,3 +15,4 @@ opendo-lang = { path = "../lang" }
 
 [dev-dependencies]
 arrow-array = "60.2.0"
+rust_xlsxwriter = "0.105.0"

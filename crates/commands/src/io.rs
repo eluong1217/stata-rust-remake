@@ -30,7 +30,7 @@ fn file_name(text: &str) -> Result<String, StataError> {
     Ok(path.to_string_lossy().into_owned())
 }
 
-fn resolve(state: &DataState, name: &str) -> PathBuf {
+pub(crate) fn resolve(state: &DataState, name: &str) -> PathBuf {
     match &state.directory {
         Some(directory) => directory.join(name),
         None => Path::new(name).to_path_buf(),
@@ -50,7 +50,7 @@ fn read_dataset(path: &Path, name: &str) -> Result<(Dataset, String), StataError
     Ok((data, dta.timestamp))
 }
 
-fn options_text(command: &Command) -> &str {
+pub(crate) fn options_text(command: &Command) -> &str {
     if command.options.is_empty() {
         &command.raw
     } else {
@@ -61,7 +61,7 @@ fn options_text(command: &Command) -> &str {
     }
 }
 
-fn split_using(head: &str) -> (Option<&str>, &str) {
+pub(crate) fn split_using(head: &str) -> (Option<&str>, &str) {
     let head = head.trim();
     if let Some(file) = head.strip_prefix("using ") {
         return (Some(""), file);
@@ -93,7 +93,7 @@ fn narrow(data: &mut Dataset, spec: &str) -> Result<(), StataError> {
     Ok(())
 }
 
-fn split_selection(file: &str) -> (&str, &str) {
+pub(crate) fn split_selection(file: &str) -> (&str, &str) {
     let file = file.trim();
     let cut = [" if ", " in "]
         .iter()
@@ -198,6 +198,6 @@ impl StataCommand<DataState> for Save {
     }
 }
 
-fn data_error_io(error: opendo_data::IoError) -> StataError {
+pub(crate) fn data_error_io(error: opendo_data::IoError) -> StataError {
     StataError::new(198, error.to_string())
 }
