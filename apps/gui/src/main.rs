@@ -1,7 +1,11 @@
 mod browser;
+mod editor;
+mod highlight;
+mod host;
 mod portable;
 mod shell;
 
+use editor::Editor;
 use eframe::egui;
 use shell::Shell;
 
@@ -9,6 +13,8 @@ struct App {
     shell: Shell,
     input: String,
     show_labels: bool,
+    editor: Editor,
+    show_editor: bool,
 }
 
 impl Default for App {
@@ -17,6 +23,8 @@ impl Default for App {
             shell: Shell::default(),
             input: String::new(),
             show_labels: true,
+            editor: Editor::default(),
+            show_editor: false,
         }
     }
 }
@@ -61,6 +69,12 @@ impl eframe::App for App {
                 response.request_focus();
             }
         });
+        if self.show_editor {
+            egui::TopBottomPanel::top("editor")
+                .resizable(true)
+                .min_height(200.0)
+                .show(ctx, |ui| self.editor.show(ui, &mut self.shell));
+        }
         egui::TopBottomPanel::bottom("browser")
             .resizable(true)
             .default_height(200.0)
@@ -69,6 +83,7 @@ impl eframe::App for App {
                 browser::show(ui, self.shell.data(), self.show_labels);
             });
         egui::CentralPanel::default().show(ctx, |ui| {
+            ui.checkbox(&mut self.show_editor, "Do-file editor");
             egui::ScrollArea::vertical()
                 .stick_to_bottom(true)
                 .show(ui, |ui| {

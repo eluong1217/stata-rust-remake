@@ -54,7 +54,7 @@ T080,8 Ado programs,Program definitions,commands,"program define/drop, args, syn
 T081,8 Ado programs,Community package test set,xtask,Collect a set of pure-ado community packages (no Mata) and add them as corpus cases.,Scorecard lists which packages run,T080;T071,M,Sonnet 5.5,done
 T090,9 GUI,App shell,apps/gui,"egui app with command window, results, review (history) and variables panes; uses the command registry only.",Typing a command runs it and shows output,T051d,M,Sonnet 5.5,done
 T091,9 GUI,Data browser,apps/gui,Virtualized grid showing value labels and missing values; handles millions of rows.,Scrolls smoothly on a 5M-row file,T090,M,Sonnet 5.5,done
-T092,9 GUI,Do-file editor,apps/gui,"Editor with syntax highlighting, run selection, run file.",Selected lines run through the same runtime as the CLI,T090,M,Sonnet 5.5,todo
+T092,9 GUI,Do-file editor,apps/gui,"Editor with syntax highlighting, run selection, run file.",Selected lines run through the same runtime as the CLI,T090,M,Sonnet 5.5,done
 T093,9 GUI,Portable mode,apps/gui,portable.txt beside the executable keeps settings in a local data folder.,Settings stay beside the binary when the file exists,T090,S,Haiku 5.5,done
 T100,10 Agents,MCP server,apps/cli,"cli mcp subcommand exposing run_do, describe, list, export tools over the command registry.",An MCP client can run a do-file and read the log,T050;T030,M,Sonnet 5.5,done
 T110,11 Mata,Mata design spike,docs,"Write a design doc for a Mata subset: types, compiler vs interpreter, matrix backend.",Design doc merged in docs/,T060,M,Opus 5.5,done
