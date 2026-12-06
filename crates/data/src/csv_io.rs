@@ -15,19 +15,47 @@ const INT_RANGE: (f64, f64) = (-32767.0, 32740.0);
 const LONG_RANGE: (f64, f64) = (-2_147_483_647.0, 2_147_483_620.0);
 
 pub fn read_csv<R: Read>(reader: R) -> Result<Dataset, IoError> {
-    let mut csv = csv::Reader::from_reader(reader);
-    let headers = csv.headers()?.iter().map(str::to_string).collect();
-    let names = usable_names(headers);
-    let mut cells: Vec<Vec<String>> = vec![Vec::new(); names.len()];
-    let mut observations = 0;
+    read_delimited(reader, b',', true)
+}
+
+pub fn read_delimited<R: Read>(reader: R, delimiter: u8, header: bool) -> Result<Dataset, IoError> {
+    let mut csv = csv::ReaderBuilder::new()
+        .delimiter(delimiter)
+        .has_headers(header)
+        .flexible(true)
+        .from_reader(reader);
+    let names: Vec<String> = if header {
+        csv.headers()?.iter().map(str::to_string).collect()
+    } else {
+        Vec::new()
+    };
+    let mut rows = Vec::new();
     for record in csv.records() {
-        let record = record?;
-        for (column, cell) in cells.iter_mut().zip(record.iter()) {
-            column.push(cell.to_string());
-        }
-        observations += 1;
+        rows.push(record?.iter().map(str::to_string).collect());
     }
-    let mut dataset = Dataset::with_observations(observations);
+    let width = rows
+        .iter()
+        .map(Vec::len)
+        .max()
+        .unwrap_or(0)
+        .max(names.len());
+    let names = if header {
+        names
+    } else {
+        (1..=width).map(|n| format!("v{n}")).collect()
+    };
+    dataset_from_cells(names, rows)
+}
+
+pub fn dataset_from_cells(names: Vec<String>, rows: Vec<Vec<String>>) -> Result<Dataset, IoError> {
+    let names = usable_names(names);
+    let mut cells: Vec<Vec<String>> = vec![Vec::with_capacity(rows.len()); names.len()];
+    for row in &rows {
+        for (index, column) in cells.iter_mut().enumerate() {
+            column.push(row.get(index).cloned().unwrap_or_default());
+        }
+    }
+    let mut dataset = Dataset::with_observations(rows.len());
     for (name, column) in names.iter().zip(&cells) {
         let (storage, array) = infer_column(column)?;
         dataset.add_variable(name, storage, array)?;
@@ -36,8 +64,21 @@ pub fn read_csv<R: Read>(reader: R) -> Result<Dataset, IoError> {
 }
 
 pub fn write_csv<W: Write>(writer: W, dataset: &Dataset) -> Result<(), IoError> {
-    let mut csv = csv::Writer::from_writer(writer);
-    csv.write_record(dataset.variable_names())?;
+    write_delimited(writer, dataset, b',', true)
+}
+
+pub fn write_delimited<W: Write>(
+    writer: W,
+    dataset: &Dataset,
+    delimiter: u8,
+    header: bool,
+) -> Result<(), IoError> {
+    let mut csv = csv::WriterBuilder::new()
+        .delimiter(delimiter)
+        .from_writer(writer);
+    if header {
+        csv.write_record(dataset.variable_names())?;
+    }
     let columns = dataset
         .variables()
         .iter()
