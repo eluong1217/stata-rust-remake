@@ -41,7 +41,7 @@ fn parse_options(command: &Command) -> Result<Options, StataError> {
     Ok(options)
 }
 
-fn numeric_column(data: &Dataset, name: &str) -> Result<Vec<Option<f64>>, StataError> {
+pub(crate) fn numeric_column(data: &Dataset, name: &str) -> Result<Vec<Option<f64>>, StataError> {
     let expr = parse_expression(name).map_err(|error| StataError::new(198, error.to_string()))?;
     match evaluate(&expr, data).map_err(eval_error)? {
         Column::Numeric(values) => Ok(values.into_iter().map(|v| v.as_number()).collect()),
@@ -49,7 +49,7 @@ fn numeric_column(data: &Dataset, name: &str) -> Result<Vec<Option<f64>>, StataE
     }
 }
 
-fn sample(columns: &[Vec<Option<f64>>], selected: &[bool]) -> (Vec<f64>, Vec<Vec<f64>>) {
+pub(crate) fn sample(columns: &[Vec<Option<f64>>], selected: &[bool]) -> (Vec<f64>, Vec<Vec<f64>>) {
     let keep: Vec<usize> = (0..selected.len())
         .filter(|&row| selected[row] && columns.iter().all(|c| c[row].is_some()))
         .collect();
@@ -59,7 +59,7 @@ fn sample(columns: &[Vec<Option<f64>>], selected: &[bool]) -> (Vec<f64>, Vec<Vec
     (take(&columns[0]), columns[1..].iter().map(take).collect())
 }
 
-fn estimate_error(error: EstimateError) -> StataError {
+pub(crate) fn estimate_error(error: EstimateError) -> StataError {
     StataError::new(error.r_code() as i32, error.to_string())
 }
 

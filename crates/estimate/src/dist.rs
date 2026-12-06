@@ -1,4 +1,4 @@
-fn ln_gamma(x: f64) -> f64 {
+pub(crate) fn ln_gamma(x: f64) -> f64 {
     const G: [f64; 6] = [
         76.18009172947146,
         -86.50532032941677,
