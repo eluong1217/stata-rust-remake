@@ -51,7 +51,7 @@ T065,6 Estimation,Panel models,estimate,"xtreg fe and re, areg.",Results match S
 T070,7 Compatibility,Command-frequency study,xtask,Script that scans a folder of public replication do-files and ranks commands and options by frequency.,Report generated as markdown; used to reprioritize ROADMAP.md,T042,S,Sonnet 5.5,done
 T071,7 Compatibility,Compatibility scorecard,xtask,cargo xtask scorecard runs the corpus and reports pass/fail/unsupported per case and per command.,scorecard/ report updated in CI,T004;T050,M,Sonnet 5.5,done
 T080,8 Ado programs,Program definitions,commands,"program define/drop, args, syntax, marksample, tempvar/tempname/tempfile, ado-path search for .ado files.",A small hand-written ado program runs unmodified,T050;T046,L,Opus 5.5,done
-T081,8 Ado programs,Community package test set,xtask,Collect a set of pure-ado community packages (no Mata) and add them as corpus cases.,Scorecard lists which packages run,T080;T071,M,Sonnet 5.5,todo
+T081,8 Ado programs,Community package test set,xtask,Collect a set of pure-ado community packages (no Mata) and add them as corpus cases.,Scorecard lists which packages run,T080;T071,M,Sonnet 5.5,done
 T090,9 GUI,App shell,apps/gui,"egui app with command window, results, review (history) and variables panes; uses the command registry only.",Typing a command runs it and shows output,T051d,M,Sonnet 5.5,done
 T091,9 GUI,Data browser,apps/gui,Virtualized grid showing value labels and missing values; handles millions of rows.,Scrolls smoothly on a 5M-row file,T090,M,Sonnet 5.5,done
 T092,9 GUI,Do-file editor,apps/gui,"Editor with syntax highlighting, run selection, run file.",Selected lines run through the same runtime as the CLI,T090,M,Sonnet 5.5,todo
