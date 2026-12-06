@@ -131,7 +131,7 @@ impl StataCommand<DataState> for Tabstat {
                 |text| text.split_whitespace().map(str::to_lowercase).collect(),
             );
         if let Some(bad) = stats.iter().find(|name| !is_known(name)) {
-            return Err(StataError::new(198, format!("statistic {bad} not allowed")));
+            return Err(StataError::new(198, format!("unknown statistic: {bad}")));
         }
         let selected = selected_rows(command, &state.data)?;
         let mut values = Vec::new();
@@ -173,14 +173,38 @@ impl StataCommand<DataState> for Tabstat {
         };
         let mut lines = vec![String::new()];
         let rendered = match (&group, &by) {
+            (Some(_), Some(by)) if values.len() == 1 => {
+                lines.push(format!("Summary for variables: {}", variable_names[0]));
+                lines.push(format!(
+                    "     by categories of: {by}{}",
+                    label_suffix(state, by)
+                ));
+                lines.push(String::new());
+                let rows: Vec<Row> = groups
+                    .iter()
+                    .map(|(label, mask)| Row {
+                        label: label.clone(),
+                        cells: cells_for(mask).remove(0),
+                    })
+                    .collect();
+                let width = groups
+                    .iter()
+                    .map(|(label, _)| label.len())
+                    .chain([by.len()])
+                    .max()
+                    .unwrap_or(1)
+                    + 1;
+                let mut blocks = vec![rows];
+                let total = blocks[0].pop();
+                blocks.extend(total.map(|row| vec![row]));
+                render(by, &headings, &blocks, width)
+            }
             (Some(_), Some(by)) => {
                 lines.push(format!("Summary statistics: {}", headings.join(", ")));
-                let label = state.data.variable(by).map(|v| v.label().to_string());
-                let suffix = label
-                    .ok()
-                    .filter(|label| !label.is_empty())
-                    .map_or(String::new(), |label| format!(" ({label})"));
-                lines.push(format!("  by categories of: {by}{suffix}"));
+                lines.push(format!(
+                    "  by categories of: {by}{}",
+                    label_suffix(state, by)
+                ));
                 lines.push(String::new());
                 let blocks: Vec<Vec<Row>> = groups
                     .iter()
@@ -227,6 +251,16 @@ impl StataCommand<DataState> for Tabstat {
         }
         Ok(())
     }
+}
+
+fn label_suffix(state: &DataState, by: &str) -> String {
+    state
+        .data
+        .variable(by)
+        .map(|v| v.label().to_string())
+        .ok()
+        .filter(|label| !label.is_empty())
+        .map_or(String::new(), |label| format!(" ({label})"))
 }
 
 fn stat_rows(

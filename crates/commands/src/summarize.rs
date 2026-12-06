@@ -66,10 +66,10 @@ impl StataCommand<DataState> for Summarize {
         reject_options(command, &["detail", "d", "de", "det", "deta", "detai"])?;
         let names = names_or_all(command, &state.data)?;
         let selected = selected_rows(command, &state.data)?;
-        if !selected.contains(&true) {
+        let detail = !command.options.is_empty();
+        if detail && !selected.contains(&true) {
             return Err(StataError::new(2000, "no observations"));
         }
-        let detail = !command.options.is_empty();
         let mut columns = Vec::new();
         for name in &names {
             let values = column_values(&state.data, name, &selected)?;
@@ -153,16 +153,20 @@ fn smallest_and_largest(moments: &Moments) -> ([String; 4], [String; 4]) {
 fn detail_lines(title: &str, moments: &Moments) -> Vec<String> {
     let (smallest, largest) = smallest_and_largest(moments);
     let side = |label: &str, value: String| format!("       {label:<12}{value:>11}");
-    let blank_if_missing = |value: Option<f64>| value.map_or(String::new(), |v| stat_text(Some(v)));
+    let single = moments.count() == 1;
+    let blank_unless_single = |value: Option<f64>| match value {
+        None if !single => String::new(),
+        other => stat_text(other),
+    };
     let count = moments.count().to_string();
     let right = [
         side("Obs", count.clone()),
         side("Sum of Wgt.", count),
         String::new(),
         side("Mean", stat_text(Some(moments.mean))),
-        side("Std. Dev.", blank_if_missing(moments.std_dev())),
+        side("Std. Dev.", blank_unless_single(moments.std_dev())),
         String::new(),
-        side("Variance", blank_if_missing(moments.variance)),
+        side("Variance", blank_unless_single(moments.variance)),
         side("Skewness", stat_text(moments.skewness)),
         side("Kurtosis", stat_text(moments.kurtosis)),
     ];

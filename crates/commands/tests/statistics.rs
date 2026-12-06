@@ -63,7 +63,8 @@ fn summarize_prints_moments_and_zero_obs_for_strings() -> TestResult {
             "           s |         0",
         ]
     );
-    assert_eq!(failure(&mut state, "su x if g == 9"), 2000);
+    let empty = run(&mut state, "su x if g == 9")?;
+    assert_eq!(empty[2..], ["           x |         0"]);
     assert_eq!(failure(&mut state, "summarize nope"), 111);
     Ok(())
 }
@@ -136,10 +137,10 @@ fn tabstat_one_statistic_lists_variables_as_rows() -> TestResult {
 fn tabstat_by_adds_group_blocks_and_total() -> TestResult {
     let mut state = state()?;
     let lines = run(&mut state, "tabstat x, stat(mean n) by(g)")?;
-    assert_eq!(lines[0], "Summary statistics: mean, N");
-    assert_eq!(lines[1], "  by categories of: g");
-    assert!(lines.iter().any(|line| line.starts_with("       1 |")));
-    let total = lines.iter().position(|line| line.starts_with("   Total |"));
+    assert_eq!(lines[0], "Summary for variables: x");
+    assert_eq!(lines[1], "     by categories of: g");
+    assert!(lines.iter().any(|line| line.starts_with("     1 |")));
+    let total = lines.iter().position(|line| line.starts_with(" Total |"));
     assert!(total.is_some());
     assert_eq!(failure(&mut state, "tabstat x, stat(bogus)"), 198);
     Ok(())
