@@ -505,7 +505,7 @@ fn validate_name(scope: MacroScope, name: &str) -> Result<(), MacroError> {
     }
 }
 
-fn format_number(value: f64) -> String {
+pub(crate) fn format_number(value: f64) -> String {
     if value.fract() == 0.0 && value.abs() < 1e15 {
         format!("{}", value as i64)
     } else {

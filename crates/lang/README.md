@@ -21,3 +21,9 @@ Tricky cases whose exact Stata output is not yet known live in `tests/corpus` as
 ## Varlist resolution
 
 `resolve_varlist(text, names)` expands a varlist against the dataset variable names in order: unique abbreviations (an exact name wins), `*`, `?` and `~` wildcards, `a-b` ranges and `_all`. Errors are `VarlistError::{NotFound, Ambiguous, NoMatch}`, all with `return_code()` 111. Exact Stata messages and codes for ambiguous abbreviations are unconfirmed until the maintainer runs Stata.
+
+## Control flow
+
+`parse_program(lines)` turns logical lines into `Node`s (`foreach`, `forvalues`, `while`, `if`/`else if`/`else`, `continue`, `break`, plain commands); blocks open with `{` at the end of a line and close with `}`, which may be followed by `else`. `run_program(nodes, macros, host)` runs them, expanding macros before each command and loop header and setting the loop variable as a local. The caller supplies a `ControlHost` that executes command text, evaluates condition text and expands varlists, so no expression parser is needed here. `parse_numlist` handles `a b`, `a/b`, `a(s)b`, `a b to c` and `a b : c`. Errors carry Stata return codes through `ControlError::rc`. Single-line `if cond cmd` without braces is passed to the host as a command.
+
+`tests/corpus/loops.do` awaits Stata output (`NEEDS_STATA_OUTPUT`), including whether the loop variable survives the loop.
