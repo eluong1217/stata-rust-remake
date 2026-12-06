@@ -1,1 +1,47 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/dta_labels_notes/expected.lo
+> g
+  log type:  text
+ opened on:   6 Dec 2026, 04:08:10
+
+. clear
+
+. set obs 3
+obs was 0, now 3
+
+. gen byte sex = _n - 1
+
+. label define sexlbl 0 "male" 1 "female" 2 "other"
+
+. label values sex sexlbl
+
+. notes: first dataset note
+
+. notes sex: variable note
+
+. save input, replace
+file input.dta saved
+
+. 
+. use input, clear
+
+. label list
+sexlbl:
+           0 male
+           1 female
+           2 other
+
+. notes
+
+_dta:
+  1.  first dataset note
+
+sex:
+  1.  variable note
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

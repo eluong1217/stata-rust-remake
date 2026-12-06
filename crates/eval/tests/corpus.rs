@@ -104,6 +104,7 @@ fn compare_with_expected(data: &Dataset, generated: &[String], path: &Path) -> T
     let mut reader = BufReader::new(fs::File::open(path)?);
     let metadata = read_metadata(&mut reader)?;
     let rows = read_data(&mut reader, &metadata)?;
+    let mut mismatches = Vec::new();
     for name in generated {
         let index = metadata
             .variables
@@ -116,13 +117,12 @@ fn compare_with_expected(data: &Dataset, generated: &[String], path: &Path) -> T
         let actual = evaluate(&parse_expression(name)?, data)?;
         for (row, values) in rows.iter().enumerate() {
             let expected = values.get(index).ok_or("short row")?;
-            assert!(
-                same(expected, &actual, row),
-                "{name} row {}: expected {expected:?}, got {actual:?}",
-                row + 1
-            );
+            if !same(expected, &actual, row) {
+                mismatches.push(format!("{name} row {}: expected {expected:?}", row + 1));
+            }
         }
     }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
     Ok(())
 }
 

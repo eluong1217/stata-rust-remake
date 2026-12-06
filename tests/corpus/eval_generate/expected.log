@@ -1,1 +1,158 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/eval_generate/expected.log
+  log type:  text
+ opened on:   6 Dec 2026, 04:08:10
+
+. clear
+
+. input byte b float x double d str5 s
+
+            b          x           d          s
+  1.   1   0.1     1.5     "ab"
+  2.  -2   2.5    -2.5     "Hello"
+  3.   .   .a      0       ""
+  4. 100   1e38    1e300   "x"
+  5.  .a  -0.5     .z      "a-b"
+  6. end
+
+. save input, replace
+file input.dta saved
+
+. 
+. use input, clear
+
+. generate double g_xd = x
+(1 missing value generated)
+
+. generate double g_x_eq = x == 0.1
+
+. generate double g_x_eqf = x == float(0.1)
+
+. generate g_tenth = x * 0.1
+(1 missing value generated)
+
+. generate double g_tenth_d = x * 0.1
+(1 missing value generated)
+
+. generate g_sum = b + x + d
+(2 missing values generated)
+
+. generate double g_div0 = d / 0
+(5 missing values generated)
+
+. generate double g_pow00 = 0 ^ 0
+
+. generate double g_negpow = (-8) ^ (1/3)
+(5 missing values generated)
+
+. generate double g_mis = .a + 1
+(5 missing values generated)
+
+. generate double g_cmp_mis = x > 1e30
+
+. generate double g_and_mis = x & 1
+
+. generate double g_not = !x
+
+. generate g_float_big = d * 1e10
+(2 missing values generated)
+
+. generate byte g_byte_frac = d
+(1 missing value generated)
+
+. generate byte g_byte_big = b * 2
+(2 missing values generated)
+
+. generate int g_int_neg = -d
+(1 missing value generated)
+
+. generate long g_long = b * 1000000
+(2 missing values generated)
+
+. generate double g_n = _n
+
+. generate double g_N = _N
+
+. generate double g_lag = x[_n-1]
+(2 missing values generated)
+
+. generate double g_lead = d[_n+1]
+(2 missing values generated)
+
+. generate double g_frac_sub = d[1.5]
+
+. generate double g_zero_sub = d[0]
+(5 missing values generated)
+
+. generate double g_round = round(d)
+(1 missing value generated)
+
+. generate double g_round_tenth = round(x, 0.1)
+(1 missing value generated)
+
+. generate double g_round_neg = round(-2.5)
+
+. generate double g_mod_neg = mod(-7, 3)
+
+. generate double g_mod_negdiv = mod(7, -3)
+(5 missing values generated)
+
+. generate double g_int = int(d)
+(1 missing value generated)
+
+. generate double g_floor = floor(d)
+(1 missing value generated)
+
+. generate double g_ceil = ceil(d)
+(1 missing value generated)
+
+. generate double g_sqrt = sqrt(d)
+(2 missing values generated)
+
+. generate double g_ln = ln(d)
+(3 missing values generated)
+
+. generate double g_exp = exp(d)
+(2 missing values generated)
+
+. generate double g_log10 = log10(d)
+(3 missing values generated)
+
+. generate double g_abs = abs(d)
+(1 missing value generated)
+
+. generate double g_min = min(b, x, d)
+
+. generate double g_max = max(b, x, d)
+
+. generate double g_missing = missing(b, s)
+
+. generate double g_cond = cond(b, 10, 20, 30)
+
+. generate double g_cond3 = cond(b, 10, 20)
+
+. generate str12 g_concat = s + "!" + s
+
+. generate g_substr = substr(s, 2, 3)
+(2 missing values generated)
+
+. generate g_substr_neg = substr(s, -2, .)
+(2 missing values generated)
+
+. generate double g_strlen = strlen(s)
+
+. generate g_upper = strupper(s)
+(1 missing value generated)
+
+. generate double g_strpos = strpos(s, "l")
+
+. generate double g_real = real("1e3")
+
+. generate double g_scmp = s < "b"
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

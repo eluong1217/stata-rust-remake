@@ -23,7 +23,7 @@ Functions: `abs sqrt exp ln log log10 floor ceil int trunc sign sin cos tan asin
 
 - Columns are evaluated whole and immutable. Stata's `replace x = x[_n-1]` sees values already replaced in earlier rows; the command layer must handle that.
 - Transcendental functions use Rust's libm, which may differ from Stata by an ulp.
-- Integer truncation on store, `round` ties, `mod` with negative operands, fractional subscripts and float overflow follow our reading of the documentation until `tests/corpus/eval_generate` has real Stata output.
+- Confirmed against real Stata 13 output in `tests/corpus/eval_generate`: `round` ties go toward +infinity, `mod` with a negative divisor is `.`, `log10` is `ln(x)/ln(10)`, and `round`, `int`, `trunc`, `floor` and `ceil` keep an extended missing code such as `.z`. Other behaviors listed in the corpus case are checked bit for bit by `tests/corpus.rs`.
 
 ## Corpus
 

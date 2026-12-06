@@ -1,1 +1,76 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/dta_data_missing/expected.lo
+> g
+  log type:  text
+ opened on:   6 Dec 2026, 04:08:10
+
+. clear
+
+. input byte b int i long l float f double d str5 s
+
+            b         i             l          f           d          s
+  1.  100  32740  2147483620  1.5    -2.25   "abc"
+  2. -127 -32767 -2147483647 -0.25  1e300   "hello"
+  3.    .      .           .     .      .    ""
+  4.   .a     .a          .a    .a     .a    "a"
+  5.   .m     .m          .m    .m     .m    "m"
+  6.   .z     .z          .z    .z     .z    "z"
+  7. end
+
+. save input, replace
+file input.dta saved
+
+. 
+. use input, clear
+
+. describe
+
+Contains data from input.dta
+  obs:             6                          
+ vars:             6                          6 Dec 2026 04:08
+ size:           144                          
+-------------------------------------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+-------------------------------------------------------------------------------------------------------------------
+b               byte    %8.0g                 
+i               int     %8.0g                 
+l               long    %12.0g                
+f               float   %9.0g                 
+d               double  %10.0g                
+s               str5    %9s                   
+-------------------------------------------------------------------------------------------------------------------
+Sorted by:  
+
+. list, nolabel
+
+     +--------------------------------------------------------+
+     |    b        i             l      f           d       s |
+     |--------------------------------------------------------|
+  1. |  100    32740    2147483620    1.5       -2.25     abc |
+  2. | -127   -32767   -2147483647   -.25   1.00e+300   hello |
+  3. |    .        .             .      .           .         |
+  4. |   .a       .a            .a     .a          .a       a |
+  5. |   .m       .m            .m     .m          .m       m |
+     |--------------------------------------------------------|
+  6. |   .z       .z            .z     .z          .z       z |
+     +--------------------------------------------------------+
+
+. list if missing(b), nolabel
+
+     +----------------------------+
+     |  b    i    l    f    d   s |
+     |----------------------------|
+  3. |  .    .    .    .    .     |
+  4. | .a   .a   .a   .a   .a   a |
+  5. | .m   .m   .m   .m   .m   m |
+  6. | .z   .z   .z   .z   .z   z |
+     +----------------------------+
+
+. 
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

@@ -1,1 +1,56 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/dta_strl/expected.log
+  log type:  text
+ opened on:   6 Dec 2026, 04:08:10
+
+. clear
+
+. set obs 3
+obs was 0, now 3
+
+. generate strL text = "short" in 1
+(2 missing values generated)
+
+. replace text = "a much longer string that does not fit in a str# variable" in 2
+(1 real change made)
+
+. generate int n = _n
+
+. save input, replace
+file input.dta saved
+
+. 
+. use input, clear
+
+. describe
+
+Contains data from input.dta
+  obs:             3                          
+ vars:             2                          6 Dec 2026 04:08
+ size:           238                          
+-------------------------------------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+-------------------------------------------------------------------------------------------------------------------
+text            strL    %9s                   
+n               int     %8.0g                 
+-------------------------------------------------------------------------------------------------------------------
+Sorted by:  
+
+. list, nolabel
+
+     +---------------------------------------------------------------+
+     |                                                      text   n |
+     |---------------------------------------------------------------|
+  1. |                                                     short   1 |
+  2. | a much longer string that does not fit in a str# variable   2 |
+  3. |                                                             3 |
+     +---------------------------------------------------------------+
+
+. 
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

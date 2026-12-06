@@ -153,6 +153,8 @@ fn math_functions() -> TestResult {
     assert_eq!(first("sign(0)")?, n(0.0));
     assert_eq!(first("round(2.4)")?, n(2.0));
     assert_eq!(first("round(17, 5)")?, n(15.0));
+    assert_eq!(first("round(-2.5)")?, n(-2.0));
+    assert_eq!(first("round(2.5)")?, n(3.0));
     assert_eq!(first("mod(7, 3)")?, n(1.0));
     assert_eq!(first("mod(7, 0)")?, dot());
     assert_eq!(numbers("max(x, count)")?[2], dot());

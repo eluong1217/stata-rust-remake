@@ -5,17 +5,20 @@ use crate::{Column, EvalError};
 
 type MathFunction = fn(f64) -> f64;
 
-const MATH: [(&str, MathFunction); 17] = [
+const KEEPS_MISSING: [(&str, MathFunction); 4] = [
+    ("floor", f64::floor),
+    ("ceil", f64::ceil),
+    ("int", f64::trunc),
+    ("trunc", f64::trunc),
+];
+
+const MATH: [(&str, MathFunction); 13] = [
     ("abs", f64::abs),
     ("sqrt", f64::sqrt),
     ("exp", f64::exp),
     ("ln", f64::ln),
     ("log", f64::ln),
-    ("log10", f64::log10),
-    ("floor", f64::floor),
-    ("ceil", f64::ceil),
-    ("int", f64::trunc),
-    ("trunc", f64::trunc),
+    ("log10", log10),
     ("sin", f64::sin),
     ("cos", f64::cos),
     ("tan", f64::tan),
@@ -30,6 +33,13 @@ pub(crate) fn call(name: &str, arguments: Vec<Column>) -> Result<Column, EvalErr
         let [x] = exactly(name, arguments)?;
         return map_numbers(x, |v| arithmetic(v, v, |a, _| function(a)));
     }
+    if let Some(&(_, function)) = KEEPS_MISSING.iter().find(|(known, _)| *known == name) {
+        let [x] = exactly(name, arguments)?;
+        return map_numbers(x, |v| match v.as_number() {
+            None => v,
+            Some(a) => number(function(a)),
+        });
+    }
     match name {
         "float" => {
             let [x] = exactly(name, arguments)?;
@@ -38,7 +48,13 @@ pub(crate) fn call(name: &str, arguments: Vec<Column>) -> Result<Column, EvalErr
         "round" => round(name, arguments),
         "mod" => {
             let [x, y] = exactly(name, arguments)?;
-            zip_numbers(x, y, |a, b| a - b * (a / b).floor())
+            zip_numbers(x, y, |a, b| {
+                if b < 0.0 {
+                    f64::NAN
+                } else {
+                    a - b * (a / b).floor()
+                }
+            })
         }
         "min" => extreme(name, arguments, f64::min),
         "max" => extreme(name, arguments, f64::max),
@@ -109,6 +125,10 @@ fn exactly<const N: usize>(name: &str, arguments: Vec<Column>) -> Result<[Column
         .map_err(|_| EvalError::WrongArgumentCount(name.to_string()))
 }
 
+fn log10(x: f64) -> f64 {
+    x.ln() / std::f64::consts::LN_10
+}
+
 fn sign(x: f64) -> f64 {
     if x > 0.0 {
         1.0
@@ -147,7 +167,7 @@ fn round(name: &str, mut arguments: Vec<Column>) -> Result<Column, EvalError> {
         arguments.push(units);
     }
     let [x, units] = exactly(name, arguments)?;
-    zip_numbers(x, units, |a, b| (a / b).round() * b)
+    rounded(x, units)
 }
 
 fn extreme(
@@ -284,4 +304,16 @@ fn real(text: &str) -> NumericValue {
         .ok()
         .or_else(|| trimmed.parse::<f64>().ok().map(number))
         .unwrap_or_else(system_missing)
+}
+
+fn rounded(x: Column, units: Column) -> Result<Column, EvalError> {
+    let rows = numbers(x)?
+        .into_iter()
+        .zip(numbers(units)?)
+        .map(|(a, b)| match a.as_number() {
+            None => a,
+            Some(_) => arithmetic(a, b, |a, b| (a / b + 0.5).floor() * b),
+        })
+        .collect();
+    Ok(Column::Numeric(rows))
 }
