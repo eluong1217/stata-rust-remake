@@ -47,7 +47,7 @@ T061,6 Estimation,Variance estimators and weights,estimate,"vce(robust) HC1, vce
 T062,6 Estimation,Factor variables and TS operators,estimate,"i., c., #, ## with base levels; tsset/xtset; L. D. F. operators.",Expanded designs and results match Stata,T060,L,Opus 5.5,done
 T063,6 Estimation,Post-estimation,estimate,"predict (xb, residuals), test, lincom, estimates store/restore.",Results match Stata on corpus,T061,M,Opus 5.5,done
 T064,6 Estimation,Maximum likelihood models,estimate,Shared Newton-Raphson ML framework; logit and probit.,"Coefficients, SEs and log likelihood match Stata",T061,L,Opus 5.5,done
-T065,6 Estimation,Panel models,estimate,"xtreg fe and re, areg.",Results match Stata on corpus,T062;T061,L,Opus 5.5,todo
+T065,6 Estimation,Panel models,estimate,"xtreg fe and re, areg.",Results match Stata on corpus,T062;T061,L,Opus 5.5,done
 T070,7 Compatibility,Command-frequency study,xtask,Script that scans a folder of public replication do-files and ranks commands and options by frequency.,Report generated as markdown; used to reprioritize ROADMAP.md,T042,S,Sonnet 5.5,done
 T071,7 Compatibility,Compatibility scorecard,xtask,cargo xtask scorecard runs the corpus and reports pass/fail/unsupported per case and per command.,scorecard/ report updated in CI,T004;T050,M,Sonnet 5.5,done
 T080,8 Ado programs,Program definitions,commands,"program define/drop, args, syntax, marksample, tempvar/tempname/tempfile, ado-path search for .ado files.",A small hand-written ado program runs unmodified,T050;T046,L,Opus 5.5,done
