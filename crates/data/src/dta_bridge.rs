@@ -31,7 +31,16 @@ pub fn dataset_from_dta(dta: &DtaFile) -> Result<Dataset, IoError> {
         dataset.set_value_label_table(&table.name, entries);
     }
     for item in &dta.characteristics {
-        if item.variable == DATASET_OWNER {
+        if is_note_item(&item.name) {
+            if item.name == "note0" {
+                continue;
+            }
+            if item.variable == DATASET_OWNER {
+                dataset.add_note(&item.text);
+            } else {
+                dataset.variable_mut(&item.variable)?.add_note(&item.text);
+            }
+        } else if item.variable == DATASET_OWNER {
             dataset.set_char(&item.name, &item.text);
         } else {
             let owner = dataset.variable_mut(&item.variable)?;
@@ -92,6 +101,11 @@ pub fn dataset_to_dta(dataset: &Dataset, release: Release) -> Result<DtaFile, Io
         rows,
         value_labels,
     })
+}
+
+fn is_note_item(name: &str) -> bool {
+    name.strip_prefix("note")
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn storage_type(var_type: VarType) -> Result<StorageType, IoError> {

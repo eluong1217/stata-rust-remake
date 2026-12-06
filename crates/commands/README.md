@@ -21,3 +21,7 @@ Part of the opendo workspace. See the root README.
 ## describe and list
 
 `register_describe` adds `describe` (header, variable table, `Sorted by:` line and the changed-since-saved note; `describe varlist`, `describe, short`) and `list` (boxed table with `if`, `in`, a varlist and `noobs`). `DataState::source` and `timestamp` carry the file name and the `.dta` timestamp shown in the `describe` header. Cell text goes through the display-format engine for `%w.dg`, `%w.df` and `%ws`/`%-ws`; other formats fall back to `%9.0g` rules. `size:` is observations times the bytes per observation. Verified against Stata 13.1 logs: describe layout and list boxes for five observations. Written from memory and unverified: the `separator(5)` line every five observations, the `noobs` margin, the dataset label column, `describe, short` contents, and lines wider than the 115-column linesize (no wrapped layout yet). `clean` is not implemented.
+
+## Labels, notes and formats
+
+`register_labels` adds `label variable|define|values|list|drop|data`, `notes` (`notes: text`, `notes varname: text`, `notes`, `notes list`, `notes drop`) and `format varlist %fmt`. `label define` honors `add`, `modify` and `replace` (r(110) when the label exists and none is given). Formats are validated by shape only (numeric `%w.df|e|g|fc|gc`, `%t*` dates, string `%ws`) and fail with r(120).
