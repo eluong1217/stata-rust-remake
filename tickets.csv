@@ -42,7 +42,7 @@ T057,5 Commands,Descriptive statistics,commands,"summarize (incl. detail), tabul
 T058,5 Commands,Import and export,commands,"import delimited, export delimited, import excel (calamine).",Corpus files import identically to Stata,T051d,M,Sonnet 5.5,done
 T059,5 Commands,Scalars and returned results,commands,"assert, scalar, return list, ereturn list, basic matrix commands.",Corpus cases pass,T051d,M,Sonnet 5.5,done
 T060,6 Estimation,OLS and results store,estimate,"regress via QR decomposition; e() store (b, V, N, r2, etc.); coefficient table in Stata layout.",Coefficients and SEs match Stata to 1e-8 relative on corpus,T051d;T048,L,Opus 5.5,done
-T060b,6 Estimation,regress command,commands,"regress depvar indepvars [if] [in] [, noconstant level()] using the OLS engine; ANOVA header block; coefficient table; e() results.",Corpus case regress_basic replays against Stata output,T060;T051d,M,Sonnet 5.5,todo
+T060b,6 Estimation,regress command,commands,"regress depvar indepvars [if] [in] [, noconstant level()] using the OLS engine; ANOVA header block; coefficient table; e() results.",Corpus case regress_basic replays against Stata output,T060;T051d,M,Sonnet 5.5,done
 T061,6 Estimation,Variance estimators and weights,estimate,"vce(robust) HC1, vce(cluster) with Stata small-sample adjustment; fweight, aweight, pweight.",SEs match Stata to 1e-8 relative,T060,L,Opus 5.5,done
 T062,6 Estimation,Factor variables and TS operators,estimate,"i., c., #, ## with base levels; tsset/xtset; L. D. F. operators.",Expanded designs and results match Stata,T060,L,Opus 5.5,done
 T063,6 Estimation,Post-estimation,estimate,"predict (xb, residuals), test, lincom, estimates store/restore.",Results match Stata on corpus,T061,M,Opus 5.5,done
