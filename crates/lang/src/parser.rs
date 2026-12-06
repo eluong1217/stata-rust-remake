@@ -89,7 +89,7 @@ pub fn parse_command(text: &str, line: usize) -> Result<Command, ParseError> {
     parser.command().map_err(to_error)
 }
 
-type Failure = (usize, ParseErrorKind);
+pub(crate) type Failure = (usize, ParseErrorKind);
 
 struct Nesting {
     top_level: Vec<bool>,
@@ -140,7 +140,7 @@ fn closes(opener: char, closer: char) -> bool {
     matches!((opener, closer), ('(', ')') | ('[', ']'))
 }
 
-fn quote_end(chars: &[char], start: usize) -> Result<usize, Failure> {
+pub(crate) fn quote_end(chars: &[char], start: usize) -> Result<usize, Failure> {
     chars[start + 1..]
         .iter()
         .position(|c| *c == '"')
@@ -148,7 +148,7 @@ fn quote_end(chars: &[char], start: usize) -> Result<usize, Failure> {
         .ok_or((start, ParseErrorKind::UnmatchedQuote))
 }
 
-fn compound_quote_end(chars: &[char], start: usize) -> Result<usize, Failure> {
+pub(crate) fn compound_quote_end(chars: &[char], start: usize) -> Result<usize, Failure> {
     let mut depth = 0usize;
     let mut pos = start;
     while pos + 1 < chars.len() {

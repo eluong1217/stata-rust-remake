@@ -17,3 +17,9 @@ Tricky cases whose exact Stata output is not yet known live in `tests/corpus` as
 ## Command grammar
 
 `parse_command(text, line)` parses one logical line into a `Command`: `quietly`/`noisily`/`capture` and `by`/`bysort varlist [, options]:` prefixes, the command name, the varlist-position `arguments`, `= exp`, `if`, `in`, `[weight=exp]` and `, options` (each `name` or `name(argument)`). Clauses are found only outside quotes, compound quotes, parentheses and brackets. `raw` keeps the text after the command name; `local`, `global`, `display`, `foreach`, `forvalues`, `while`, `if` and `else` have free syntax, so only `raw` is filled for them. Errors are `ParseError`s with line and 1-based column. Expressions, ranges and varlists stay as text for later stages.
+
+## Expressions
+
+`parse_expression(text)` parses an expression into an `Expr` tree: numbers, missing values `.` and `.a`–`.z`, string and compound-string literals, variables, `_n`/`_N`, function calls `f(a, b)` and subscripts `x[_n-1]`. Operator order follows Stata's documented order of evaluation: `!` (or `~`), `^`, unary `-`, `* /`, `+ -`, `!= ~= > < >= <=`, `==`, `&`, `|`, each binary level left-associative. Errors are `ExprError`s with a 1-based column.
+
+`tests/corpus/expr_precedence.do` holds `display` cases that discriminate between plausible precedence readings; `expr_precedence.out` holds Stata's output, or `NEEDS_STATA_OUTPUT` until the maintainer runs Stata.
