@@ -1,1 +1,74 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/dta_writer_117/expected.log
+  log type:  text
+ opened on:   6 Dec 2026, 04:24:55
+
+. use input, clear
+(Writer test café)
+
+. describe
+
+Contains data from input.dta
+  obs:             5                          Writer test café
+ vars:             7                          05 Dec 2026 10:30
+ size:           516                          (_dta has notes)
+-------------------------------------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+-------------------------------------------------------------------------------------------------------------------
+b               byte    %8.0g      yesno      byte été
+i               int     %8.0g                 int
+l               long    %12.0g                long
+f               float   %9.0g                 float
+d               double  %10.0g                double
+naive           str9    %9s                   str9
+note            strL    %9s                   strL
+-------------------------------------------------------------------------------------------------------------------
+Sorted by:  i  b
+
+. list, nolabel
+
+     +------------------------------------------------------------------------------------------------------+
+     |    b        i             l      f           d       naive                                      note |
+     |------------------------------------------------------------------------------------------------------|
+  1. | -127   -32767   -2147483647   -.25   1.00e+300   abcdefghi                                     \0ÿ |
+  2. |  100    32740    2147483620    1.5       -2.25         été   a strL that is longer than nine bytes é |
+  3. |    .        .             .      .           .                                                       |
+  4. |   .a       .a            .a     .a          .a           a                                         x |
+  5. |   .z       .z            .z     .z          .z           z                                         y |
+     +------------------------------------------------------------------------------------------------------+
+
+. list
+
+     +------------------------------------------------------------------------------------------------------+
+     |    b        i             l      f           d       naive                                      note |
+     |------------------------------------------------------------------------------------------------------|
+  1. | -127   -32767   -2147483647   -.25   1.00e+300   abcdefghi                                     \0ÿ |
+  2. |  100    32740    2147483620    1.5       -2.25         été   a strL that is longer than nine bytes é |
+  3. |    .        .             .      .           .                                                       |
+  4. |   .a       .a            .a     .a          .a           a                                         x |
+  5. |   .z       .z            .z     .z          .z           z                                         y |
+     +------------------------------------------------------------------------------------------------------+
+
+. label list
+yesno:
+          -3 n/a
+           0 no
+           1 sí
+
+. char list
+  _dta[note1]:                dataset note über
+  _dta[note0]:                1
+  b[source]:                  survey
+
+. notes
+
+_dta:
+  1.  dataset note über
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file
