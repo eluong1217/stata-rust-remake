@@ -17,3 +17,9 @@ Tricky cases whose exact Stata output is not yet known live in `tests/corpus` as
 ## Command grammar
 
 `parse_command(text, line)` parses one logical line into a `Command`: `quietly`/`noisily`/`capture` and `by`/`bysort varlist [, options]:` prefixes, the command name, the varlist-position `arguments`, `= exp`, `if`, `in`, `[weight=exp]` and `, options` (each `name` or `name(argument)`). Clauses are found only outside quotes, compound quotes, parentheses and brackets. `raw` keeps the text after the command name; `local`, `global`, `display`, `foreach`, `forvalues`, `while`, `if` and `else` have free syntax, so only `raw` is filled for them. Errors are `ParseError`s with line and 1-based column. Expressions, ranges and varlists stay as text for later stages.
+
+## Control flow
+
+`parse_program(lines)` turns logical lines into `Node`s (`foreach`, `forvalues`, `while`, `if`/`else if`/`else`, `continue`, `break`, plain commands); blocks open with `{` at the end of a line and close with `}`, which may be followed by `else`. `run_program(nodes, macros, host)` runs them, expanding macros before each command and loop header and setting the loop variable as a local. The caller supplies a `ControlHost` that executes command text, evaluates condition text and expands varlists, so no expression parser is needed here. `parse_numlist` handles `a b`, `a/b`, `a(s)b`, `a b to c` and `a b : c`. Errors carry Stata return codes through `ControlError::rc`. Single-line `if cond cmd` without braces is passed to the host as a command.
+
+`tests/corpus/loops.do` awaits Stata output (`NEEDS_STATA_OUTPUT`), including whether the loop variable survives the loop.
