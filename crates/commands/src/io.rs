@@ -1,0 +1,179 @@
+use std::fs;
+use std::io::{BufReader, ErrorKind};
+use std::path::{Path, PathBuf};
+
+use opendo_data::{dataset_from_dta, dataset_to_dta, Dataset};
+use opendo_dta::{read_dta, write_dta, Release};
+use opendo_lang::{parse_command, Command, Context, StataError};
+
+use crate::select::{
+    data_error, has_arguments, has_row_selection, invalid_syntax, reject_options, resolve_names,
+    selected_rows,
+};
+use crate::state::DataState;
+use crate::{Registry, StataCommand};
+
+pub fn register_io(registry: &mut Registry<DataState>) {
+    registry.register(Box::new(Use));
+    registry.register(Box::new(Save));
+}
+
+fn file_name(text: &str) -> Result<String, StataError> {
+    let name = text.trim().trim_matches('"');
+    if name.is_empty() {
+        return Err(StataError::new(100, "filename required"));
+    }
+    let mut path = PathBuf::from(name);
+    if path.extension().is_none() {
+        path.set_extension("dta");
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
+fn resolve(state: &DataState, name: &str) -> PathBuf {
+    match &state.directory {
+        Some(directory) => directory.join(name),
+        None => Path::new(name).to_path_buf(),
+    }
+}
+
+fn read_dataset(path: &Path, name: &str) -> Result<Dataset, StataError> {
+    let file = fs::File::open(path).map_err(|error| match error.kind() {
+        ErrorKind::NotFound => StataError::new(601, format!("file {name} not found")),
+        _ => StataError::new(603, format!("file {name} could not be opened")),
+    })?;
+    let not_stata = |error: &dyn std::fmt::Display| {
+        StataError::new(610, format!("file {name} not Stata format: {error}"))
+    };
+    let dta = read_dta(&mut BufReader::new(file)).map_err(|error| not_stata(&error))?;
+    dataset_from_dta(&dta).map_err(|error| not_stata(&error))
+}
+
+fn options_text(command: &Command) -> &str {
+    if command.options.is_empty() {
+        &command.raw
+    } else {
+        command
+            .raw
+            .rsplit_once(',')
+            .map_or(&command.raw, |(head, _)| head)
+    }
+}
+
+fn split_using(head: &str) -> (Option<&str>, &str) {
+    let head = head.trim();
+    if let Some(file) = head.strip_prefix("using ") {
+        return (Some(""), file);
+    }
+    match head.split_once(" using ") {
+        Some((spec, file)) => (Some(spec), file),
+        None => (None, head),
+    }
+}
+
+fn narrow(data: &mut Dataset, spec: &str) -> Result<(), StataError> {
+    let selection = parse_command(&format!("keep {spec}"), 0)
+        .map_err(|error| StataError::new(198, error.kind.to_string()))?;
+    if has_row_selection(&selection) {
+        let rows = selected_rows(&selection, data)?;
+        data.retain_rows(&rows).map_err(data_error)?;
+    }
+    if has_arguments(&selection) {
+        let kept = resolve_names(&selection.arguments, data)?;
+        let doomed: Vec<String> = data
+            .variable_names()
+            .filter(|name| !kept.iter().any(|keep| keep == name))
+            .map(str::to_string)
+            .collect();
+        for name in doomed {
+            data.drop_variable(&name).map_err(data_error)?;
+        }
+    }
+    Ok(())
+}
+
+struct Use;
+
+impl StataCommand<DataState> for Use {
+    fn name(&self) -> &'static str {
+        "use"
+    }
+    fn min_abbrev(&self) -> usize {
+        2
+    }
+    fn syntax(&self) -> &'static str {
+        "[varlist] [if] [in] using filename [, clear] | filename [, clear]"
+    }
+    fn run(
+        &self,
+        command: &Command,
+        state: &mut DataState,
+        _context: Context,
+    ) -> Result<(), StataError> {
+        reject_options(command, &["clear"])?;
+        let clear = command.options.iter().any(|o| o.name == "clear");
+        let (spec, file) = split_using(options_text(command));
+        if spec.is_none() && has_row_selection(command) {
+            return Err(invalid_syntax());
+        }
+        let name = file_name(file)?;
+        if state.changed && !clear {
+            return Err(StataError::new(
+                4,
+                "no; dataset in memory has changed since last saved",
+            ));
+        }
+        let mut data = read_dataset(&resolve(state, &name), &name)?;
+        if let Some(spec) = spec {
+            narrow(&mut data, spec)?;
+        }
+        state.data = data;
+        state.changed = false;
+        Ok(())
+    }
+}
+
+struct Save;
+
+impl StataCommand<DataState> for Save {
+    fn name(&self) -> &'static str {
+        "save"
+    }
+    fn min_abbrev(&self) -> usize {
+        2
+    }
+    fn syntax(&self) -> &'static str {
+        "filename [, replace]"
+    }
+    fn run(
+        &self,
+        command: &Command,
+        state: &mut DataState,
+        context: Context,
+    ) -> Result<(), StataError> {
+        reject_options(command, &["replace"])?;
+        if has_row_selection(command) {
+            return Err(invalid_syntax());
+        }
+        let name = file_name(&command.arguments)?;
+        let path = resolve(state, &name);
+        let replace = command.options.iter().any(|o| o.name == "replace");
+        if path.exists() && !replace {
+            return Err(StataError::new(602, format!("file {name} already exists")));
+        }
+        let dta = dataset_to_dta(&state.data, Release::V117).map_err(data_error_io)?;
+        let mut bytes = Vec::new();
+        write_dta(&mut bytes, &dta).map_err(|error| StataError::new(198, error.to_string()))?;
+        fs::write(&path, bytes)
+            .map_err(|_| StataError::new(603, format!("file {name} could not be opened")))?;
+        state.changed = false;
+        if !context.quiet {
+            state.print(&format!("file {name} saved"));
+        }
+        Ok(())
+    }
+}
+
+fn data_error_io(error: opendo_data::IoError) -> StataError {
+    StataError::new(198, error.to_string())
+}

@@ -24,6 +24,7 @@ fn retain_and_report(
 ) -> Result<(), StataError> {
     let deleted = keep.iter().filter(|&&kept| !kept).count();
     state.data.retain_rows(keep).map_err(data_error)?;
+    state.changed = true;
     if !context.quiet {
         let noun = if deleted == 1 {
             "observation"
@@ -58,6 +59,7 @@ impl StataCommand<DataState> for Clear {
             return Err(invalid_syntax());
         }
         state.data = Dataset::new();
+        state.changed = false;
         Ok(())
     }
 }
@@ -116,6 +118,7 @@ impl StataCommand<DataState> for Drop {
             (true, false) => {
                 for name in resolve_names(&command.arguments, &state.data)? {
                     state.data.drop_variable(&name).map_err(data_error)?;
+                    state.changed = true;
                 }
                 Ok(())
             }
@@ -159,6 +162,7 @@ impl StataCommand<DataState> for Keep {
                     .collect();
                 for name in doomed {
                     state.data.drop_variable(&name).map_err(data_error)?;
+                    state.changed = true;
                 }
                 Ok(())
             }
@@ -201,6 +205,7 @@ impl StataCommand<DataState> for Rename {
             renamed.rename_variable(from, to).map_err(data_error)?;
         }
         state.data = renamed;
+        state.changed = true;
         Ok(())
     }
 }
@@ -273,6 +278,7 @@ impl StataCommand<DataState> for Order {
             [moved, rest].concat()
         };
         let order: Vec<&str> = order.iter().map(String::as_str).collect();
+        state.changed = true;
         state.data.reorder_variables(&order).map_err(data_error)
     }
 }

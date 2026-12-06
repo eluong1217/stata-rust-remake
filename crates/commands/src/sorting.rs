@@ -41,6 +41,7 @@ impl StataCommand<DataState> for Sort {
         let key_names: Vec<&str> = keys.iter().map(String::as_str).collect();
         let order = sort_order(&state.data, &key_names).map_err(data_error)?;
         state.data.permute_rows(&order).map_err(data_error)?;
+        state.changed = true;
         state.data.set_sorted_by(&key_names).map_err(data_error)
     }
 }
@@ -90,6 +91,7 @@ impl StataCommand<DataState> for Gsort {
         let missing_first = command.options.iter().any(|o| o.name == "mfirst");
         let order = gsort_order(&state.data, &specs, missing_first).map_err(data_error)?;
         state.data.permute_rows(&order).map_err(data_error)?;
+        state.changed = true;
         let leading: Vec<&str> = specs
             .iter()
             .take_while(|spec| !spec.descending)

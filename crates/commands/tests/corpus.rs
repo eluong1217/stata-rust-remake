@@ -4,7 +4,7 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
 use opendo_commands::{
-    register_generation, register_sorting, register_structural, DataState, Registry,
+    register_generation, register_io, register_sorting, register_structural, DataState, Registry,
 };
 use opendo_data::{dataset_from_dta, Dataset};
 use opendo_dta::read_dta;
@@ -13,11 +13,11 @@ use opendo_lang::Context;
 type TestResult = Result<(), Box<dyn Error>>;
 
 const PLACEHOLDER: &str = "NEEDS_STATA_OUTPUT";
-const RUNNABLE: [&str; 11] = [
+const RUNNABLE: [&str; 13] = [
     "count", "generate", "gen", "replace", "drop", "keep", "rename", "order", "sort", "gsort",
-    "clear",
+    "clear", "use", "save",
 ];
-const NOT_YET: [&str; 6] = ["input", "save", "use", "describe", "list", "end"];
+const NOT_YET: [&str; 5] = ["input", "save", "describe", "list", "end"];
 
 fn case_dir(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -30,7 +30,18 @@ fn registry() -> Registry<DataState> {
     register_structural(&mut registry);
     register_generation(&mut registry);
     register_sorting(&mut registry);
+    register_io(&mut registry);
     registry
+}
+
+fn scratch_copy(dir: &Path, name: &str) -> Result<PathBuf, Box<dyn Error>> {
+    let scratch = std::env::temp_dir().join(format!("opendo-corpus-{name}"));
+    fs::create_dir_all(&scratch)?;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        fs::copy(entry.path(), scratch.join(entry.file_name()))?;
+    }
+    Ok(scratch)
 }
 
 fn load(path: &Path) -> Result<Dataset, Box<dyn Error>> {
@@ -68,19 +79,18 @@ fn replay(name: &str) -> TestResult {
     }
     let registry = registry();
     let mut state = DataState::new();
+    state.directory = Some(scratch_copy(&dir, name)?);
     let mut loaded = false;
     for block in blocks(&log) {
         let word = block.command.split_whitespace().next().unwrap_or("");
-        if word == "use" {
-            state.data = load(&dir.join("input.dta"))?;
-            loaded = true;
-        } else if RUNNABLE.contains(&word) && loaded {
+        if word == "use" || (RUNNABLE.contains(&word) && loaded) {
             let before = state.output.len();
             registry
                 .execute(&block.command, &mut state, Context::default())
                 .map_err(|e| format!("{}: r({}) {}", block.command, e.rc, e.message))?;
             let printed: Vec<String> = state.output[before..].lines().map(str::to_string).collect();
             assert_eq!(printed, block.output, "output of `{}`", block.command);
+            loaded = loaded || word == "use";
         } else {
             assert!(
                 NOT_YET.contains(&word) || word == "clear" || word.is_empty(),
@@ -124,4 +134,9 @@ fn data_structural_matches_stata() -> TestResult {
 #[test]
 fn data_generate_sort_matches_stata() -> TestResult {
     replay("data_generate_sort")
+}
+
+#[test]
+fn data_use_save_matches_stata() -> TestResult {
+    replay("data_use_save")
 }

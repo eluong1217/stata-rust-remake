@@ -7,10 +7,10 @@ description = "opendo commands crate"
 
 [dependencies]
 opendo-data = { path = "../data" }
+opendo-dta = { path = "../dta" }
 opendo-eval = { path = "../eval" }
 opendo-lang = { path = "../lang" }
 
 
 [dev-dependencies]
 arrow-array = "60.2.0"
-opendo-dta = { path = "../dta" }

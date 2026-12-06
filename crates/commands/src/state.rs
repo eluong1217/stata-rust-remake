@@ -1,9 +1,13 @@
+use std::path::PathBuf;
+
 use opendo_data::Dataset;
 
 #[derive(Debug, Default)]
 pub struct DataState {
     pub data: Dataset,
     pub output: String,
+    pub changed: bool,
+    pub directory: Option<PathBuf>,
 }
 
 impl DataState {

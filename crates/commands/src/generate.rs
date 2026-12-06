@@ -111,6 +111,7 @@ impl StataCommand<DataState> for Generate {
             .data
             .add_variable(name, storage, array)
             .map_err(data_error)?;
+        state.changed = true;
         if missing > 0 && !context.quiet {
             let count = plural(missing, "missing value", "missing values");
             state.print(&format!("({count} generated)"));
@@ -184,6 +185,7 @@ impl StataCommand<DataState> for Replace {
             .data
             .replace_column(&name, storage, array)
             .map_err(data_error)?;
+        state.changed = true;
         if !context.quiet {
             state.print(&changes.message());
         }
