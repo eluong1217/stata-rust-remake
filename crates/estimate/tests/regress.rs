@@ -1,5 +1,4 @@
 use std::error::Error;
-use std::io::BufReader;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -145,10 +144,11 @@ fn errors_use_stata_codes() -> TestResult {
 fn regress_basic_corpus_case() -> TestResult {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/regress_basic");
     let log = std::fs::read_to_string(dir.join("expected.log"))?;
-    if log.starts_with("NEEDS_STATA_OUTPUT") {
+    let input = std::fs::read(dir.join("input.dta"))?;
+    if log.starts_with("NEEDS_STATA_OUTPUT") || input.starts_with(b"NEEDS_STATA_OUTPUT") {
         return Ok(());
     }
-    let mut reader = BufReader::new(std::fs::File::open(dir.join("input.dta"))?);
+    let mut reader = std::io::Cursor::new(input);
     let mut state = DataState::new();
     state.data = dataset_from_dta(&read_dta(&mut reader)?)?;
     let mut expected: Vec<Vec<String>> = Vec::new();
