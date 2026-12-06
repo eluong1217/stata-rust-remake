@@ -1,15 +1,19 @@
 use std::collections::HashMap;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use thiserror::Error;
 
 use crate::control::{
-    parse_program, run_program, split_word, tokenize, ControlError, ControlHost, RunError,
+    parse_program, run_program, split_word, tokenize, ControlError, ControlHost, Node, RunError,
 };
 use crate::macros::MacroStore;
 use crate::parser::{prefix_kind, Prefix, PrefixKind};
 use crate::scanner::logical_lines;
+
+mod programs;
+pub use programs::Program;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("{message}")]
@@ -70,6 +74,9 @@ pub trait Host {
 pub struct Session {
     pub macros: MacroStore,
     pub rc: i32,
+    pub programs: HashMap<String, Arc<Program>>,
+    pub ado_path: Vec<String>,
+    pub temp_counter: u32,
 }
 
 pub fn run_source<H: Host>(
@@ -82,9 +89,16 @@ pub fn run_source<H: Host>(
         host,
         rc: session.rc,
         quiet: false,
+        file: file.to_string(),
+        programs: std::mem::take(&mut session.programs),
+        ado_path: session.ado_path.clone(),
+        temp_counter: session.temp_counter,
+        frames: Vec::new(),
     };
     let result = runner.source(file, source, &mut session.macros);
     session.rc = runner.rc;
+    session.programs = runner.programs;
+    session.temp_counter = runner.temp_counter;
     result
 }
 
@@ -94,10 +108,21 @@ enum Failure {
     Exit,
 }
 
+#[derive(Default)]
+struct TempFrame {
+    variables: Vec<String>,
+    files: Vec<PathBuf>,
+}
+
 struct Runner<'h, H> {
     host: &'h mut H,
     rc: i32,
     quiet: bool,
+    file: String,
+    programs: HashMap<String, Arc<Program>>,
+    ado_path: Vec<String>,
+    temp_counter: u32,
+    frames: Vec<TempFrame>,
 }
 
 fn located(file: &str, line: usize, rc: i32, message: String) -> DoError {
@@ -122,7 +147,10 @@ impl<H: Host> Runner<'_, H> {
         let lines = logical_lines(source)
             .map_err(|e| located(file, source.lines().count(), 198, e.to_string()))?;
         let nodes = parse_program(&lines).map_err(|e| control_failure(file, e))?;
-        match run_program(&nodes, macros, self) {
+        let saved_file = std::mem::replace(&mut self.file, file.to_string());
+        let outcome = run_program(&nodes, macros, self);
+        self.file = saved_file;
+        match outcome {
             Ok(()) => Ok(()),
             Err(RunError::Control(error)) => Err(control_failure(file, error)),
             Err(RunError::Host { line, error }) => match error {
@@ -177,10 +205,39 @@ impl<H: Host> Runner<'_, H> {
             "include" => self.do_file(args, macros, quiet, false),
             "exit" => exit(args),
             "error" => raise(args),
-            _ => self
-                .host
-                .execute(text, macros, self.context(quiet))
-                .map_err(Failure::Command),
+            "program" => self.program_command(args),
+            "args" => self.args_command(args, macros),
+            "tempvar" | "tempname" | "tempfile" => self.temp_command(word, args, macros),
+            "syntax" => self.syntax_command(args, macros),
+            "marksample" => self.marksample_command(args, macros),
+            _ => self.dispatch(text, macros, quiet),
+        }
+    }
+
+    fn dispatch(
+        &mut self,
+        text: &str,
+        macros: &mut MacroStore,
+        quiet: bool,
+    ) -> Result<(), Failure> {
+        let (word, _) = split_word(text);
+        let name = word.split(',').next().unwrap_or(word);
+        let args = text.trim_start()[name.len()..].trim();
+        if let Some(program) = self.programs.get(name).cloned() {
+            return self.call_program(&program, args, macros);
+        }
+        let result = self.host.execute(text, macros, self.context(quiet));
+        match result {
+            Err(error)
+                if error.rc == 199
+                    && error.message == format!("command {name} not implemented") =>
+            {
+                if self.call_ado(name, args, macros)? {
+                    return Ok(());
+                }
+                Err(Failure::Command(error))
+            }
+            other => other.map_err(Failure::Command),
         }
     }
 
@@ -228,6 +285,11 @@ impl<H: Host> ControlHost for Runner<'_, H> {
 
     fn expand_varlist(&mut self, varlist: &str) -> Result<Vec<String>, Failure> {
         self.host.expand_varlist(varlist).map_err(Failure::Command)
+    }
+
+    fn define_program(&mut self, _line: usize, header: &str, body: &[Node]) -> Result<(), Failure> {
+        let file = self.file.clone();
+        self.store_program(&file, header, body)
     }
 }
 

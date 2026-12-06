@@ -12,6 +12,8 @@ pub enum ControlError {
     UnmatchedBrace { line: usize },
     #[error("line {line}: missing }} for block")]
     MissingBrace { line: usize },
+    #[error("line {line}: program definition has no end")]
+    MissingEnd { line: usize },
     #[error("line {line}: else without matching if")]
     DanglingElse { line: usize },
     #[error("line {line}: {word} outside a loop")]
@@ -35,6 +37,7 @@ impl ControlError {
             | ControlError::Syntax { line, .. }
             | ControlError::UnmatchedBrace { line }
             | ControlError::MissingBrace { line }
+            | ControlError::MissingEnd { line }
             | ControlError::DanglingElse { line }
             | ControlError::OutsideLoop { line, .. }
             | ControlError::Macro { line, .. } => *line,
@@ -59,6 +62,14 @@ pub trait ControlHost {
     fn execute(&mut self, command: &str, macros: &mut MacroStore) -> Result<(), Self::Error>;
     fn condition(&mut self, expression: &str) -> Result<bool, Self::Error>;
     fn expand_varlist(&mut self, varlist: &str) -> Result<Vec<String>, Self::Error>;
+    fn define_program(
+        &mut self,
+        _line: usize,
+        _header: &str,
+        _body: &[Node],
+    ) -> Result<(), Self::Error> {
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,6 +98,11 @@ pub enum Node {
         condition: String,
         then: Vec<Node>,
         otherwise: Vec<Node>,
+    },
+    Program {
+        line: usize,
+        header: String,
+        body: Vec<Node>,
     },
     Continue {
         line: usize,
@@ -203,6 +219,12 @@ fn parse_statement(rows: &mut Rows, pos: &mut usize) -> Result<Node, ControlErro
             Ok(Node::Break { line })
         }
         "else" => Err(ControlError::DanglingElse { line }),
+        "program" if defines_program(&text) => {
+            *pos += 1;
+            let body = parse_program_body(rows, pos, line)?;
+            let header = text["program".len()..].trim().to_string();
+            Ok(Node::Program { line, header, body })
+        }
         "foreach" | "forvalues" | "while" | "if" if opens_block => {
             *pos += 1;
             let body = parse_block_body(rows, pos, line)?;
@@ -226,6 +248,31 @@ fn parse_statement(rows: &mut Rows, pos: &mut usize) -> Result<Node, ControlErro
             *pos += 1;
             Ok(Node::Command { line, text })
         }
+    }
+}
+
+fn defines_program(text: &str) -> bool {
+    let rest = text["program".len()..].trim_start();
+    let word = first_word(rest);
+    !rest.is_empty() && !matches!(word, "drop" | "dir" | "list")
+}
+
+fn parse_program_body(
+    rows: &mut Rows,
+    pos: &mut usize,
+    line: usize,
+) -> Result<Vec<Node>, ControlError> {
+    let length = rows[*pos..]
+        .iter()
+        .position(|(_, text)| text == "end")
+        .ok_or(ControlError::MissingEnd { line })?;
+    let mut inner: Rows = rows[*pos..*pos + length].to_vec();
+    *pos += length + 1;
+    let mut start = 0;
+    let body = parse_nodes(&mut inner, &mut start, false)?;
+    match inner.get(start) {
+        Some((line, _)) => Err(ControlError::UnmatchedBrace { line: *line }),
+        None => Ok(body),
     }
 }
 
@@ -321,6 +368,11 @@ fn run_node<H: ControlHost>(
                 "continue"
             };
             Err(ControlError::OutsideLoop { line: *line, word }.into())
+        }
+        Node::Program { line, header, body } => {
+            host.define_program(*line, header, body)
+                .map_err(host_error(*line))?;
+            Ok(Flow::Normal)
         }
         Node::Continue { .. } => Ok(Flow::Continue),
         Node::Break { .. } => Ok(Flow::Break),

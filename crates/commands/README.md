@@ -21,3 +21,7 @@ Part of the opendo workspace. See the root README.
 ## describe and list
 
 `register_describe` adds `describe` (header, variable table, `Sorted by:` line and the changed-since-saved note; `describe varlist`, `describe, short`) and `list` (boxed table with `if`, `in`, a varlist and `noobs`). `DataState::source` and `timestamp` carry the file name and the `.dta` timestamp shown in the `describe` header. Cell text goes through the display-format engine for `%w.dg`, `%w.df` and `%ws`/`%-ws`; other formats fall back to `%9.0g` rules. `size:` is observations times the bytes per observation. Verified against Stata 13.1 logs: describe layout and list boxes for five observations. Written from memory and unverified: the `separator(5)` line every five observations, the `noobs` margin, the dataset label column, `describe, short` contents, and lines wider than the 115-column linesize (no wrapped layout yet). `clean` is not implemented.
+
+## Program definitions
+
+Programs, `syntax`, `args`, `marksample` and the temp commands live in the `opendo-lang` runtime because they need the macro store; see its README. `tests/programs.rs` runs a hand-written `.ado` file (`syntax`, `marksample`, `tempvar`) through the real `generate` and `replace` commands. The front end must provide `version` (the test host ignores it) and a `Host::expand_varlist` over the current dataset.
