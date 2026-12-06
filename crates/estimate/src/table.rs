@@ -1,4 +1,5 @@
 use crate::dist::{normal_quantile, normal_two_sided_p, t_quantile, t_two_sided_p};
+use crate::fvdisplay::{label_cell, layout, Line};
 use crate::OlsFit;
 
 pub(crate) const NAME_WIDTH: usize = 12;
@@ -40,6 +41,10 @@ fn decimals_for(x: f64, significant: usize) -> usize {
 }
 
 pub(crate) fn fit_g(x: f64, significant: usize) -> String {
+    fit_g_width(x, significant, 9)
+}
+
+pub(crate) fn fit_g_width(x: f64, significant: usize, width: usize) -> String {
     if x == 0.0 {
         return "0".to_string();
     }
@@ -49,10 +54,10 @@ pub(crate) fn fit_g(x: f64, significant: usize) -> String {
     if !(1e-4..1e9).contains(&x.abs()) {
         return scientific(x);
     }
-    (0..=decimals_for(x, significant))
+    (0..=decimals_for(x, significant).min(if width == 9 { 7 } else { usize::MAX }))
         .rev()
         .map(|decimals| trim_fraction(drop_leading_zero(format!("{x:.decimals$}"))))
-        .find(|s| s.len() <= 9)
+        .find(|s| s.len() <= width)
         .unwrap_or_else(|| scientific(x))
 }
 
@@ -103,14 +108,20 @@ pub(crate) fn table_head(depvar: &str, level: f64, statistic: char) -> Vec<Strin
 pub fn coefficient_table(fit: &OlsFit, depvar: &str, names: &[String], level: f64) -> String {
     let crit = t_quantile(1.0 - level / 100.0, fit.df_r as f64);
     let mut out = table_head(depvar, level, 't');
-    for (i, name) in names.iter().enumerate() {
-        let label = format!("{name:>NAME_WIDTH$} |");
-        if fit.omitted[i] {
-            out.push(format!("{label}{:>11}{:>12}", "0", "(omitted)"));
-            continue;
+    for line in layout(names) {
+        match line {
+            Line::Separator => out.push(label_cell("")),
+            Line::Header(text) => out.push(label_cell(&text)),
+            Line::Row { index: i, label } => {
+                let label = label_cell(&label);
+                if fit.omitted[i] {
+                    out.push(format!("{label}{:>11}{:>11}", "0", "(omitted)"));
+                    continue;
+                }
+                let se = fit.v[i][i].sqrt();
+                out.push(estimate_line(&label, fit.b[i], se, fit.df_r as f64, crit));
+            }
         }
-        let se = fit.v[i][i].sqrt();
-        out.push(estimate_line(&label, fit.b[i], se, fit.df_r as f64, crit));
     }
     out.push(rule());
     out.join("\n")

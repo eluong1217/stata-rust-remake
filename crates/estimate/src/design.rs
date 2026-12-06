@@ -135,11 +135,42 @@ fn product(options: Vec<Vec<DesignColumn>>) -> Vec<DesignColumn> {
     })
 }
 
+fn has_main_effect(terms: &[Term], factor: &Factor) -> bool {
+    terms.iter().any(|t| {
+        matches!(t.as_slice(), [f] if f.var == factor.var && f.ts == factor.ts
+            && matches!(f.kind, Kind::Factor(_)))
+    })
+}
+
+fn unbased(terms: &[Term]) -> Vec<Term> {
+    terms
+        .iter()
+        .map(|term| {
+            term.iter()
+                .map(|f| {
+                    let drop = term.len() > 1
+                        && matches!(f.kind, Kind::Factor(_))
+                        && !has_main_effect(terms, f);
+                    Factor {
+                        kind: if drop {
+                            Kind::Factor(Base::NoBase)
+                        } else {
+                            f.kind
+                        },
+                        ..f.clone()
+                    }
+                })
+                .collect()
+        })
+        .collect()
+}
+
 pub fn expand(
     terms: &[Term],
     vars: &HashMap<String, Vec<f64>>,
     ts: Option<&TsSet>,
 ) -> Result<Design, FvError> {
+    let terms = &unbased(terms)[..];
     let resolved = terms
         .iter()
         .map(|t| {
