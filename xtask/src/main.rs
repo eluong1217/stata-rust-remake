@@ -1,3 +1,4 @@
+mod corpus;
 mod layers;
 
 use std::path::PathBuf;
@@ -15,8 +16,12 @@ fn main() -> ExitCode {
     let task = std::env::args().nth(1);
     match task.as_deref() {
         Some("check-layers") => run_check_layers(),
+        Some("corpus") => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            ExitCode::from(corpus::run(&args) as u8)
+        }
         _ => {
-            eprintln!("usage: cargo xtask check-layers");
+            eprintln!("usage: cargo xtask <check-layers|corpus>");
             ExitCode::from(2)
         }
     }
