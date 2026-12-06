@@ -170,6 +170,15 @@ pub fn render_markdown(scores: &[CaseScore], implemented: &BTreeSet<String>) -> 
             *usage.entry(command).or_default() += 1;
         }
     }
+    out.push_str("\n## Community packages\n\n| Package | Status |\n|---|---|\n");
+    for score in scores.iter().filter(|s| s.name.starts_with("pkg_")) {
+        let _ = writeln!(
+            out,
+            "| `{}` | {} |",
+            score.name.trim_start_matches("pkg_"),
+            status_label(&score.status)
+        );
+    }
     out.push_str("\n## Commands\n\n| Command | Cases | Implemented |\n|---|---|---|\n");
     for (command, cases) in usage {
         let mark = if is_supported(command, implemented) {
