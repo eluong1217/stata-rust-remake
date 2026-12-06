@@ -20,13 +20,13 @@ pub struct OlsFit {
 
 const COLLINEARITY_TOLERANCE: f64 = 1e-10;
 
-struct Qr {
-    reflectors: Vec<(usize, Vec<f64>)>,
-    kept: Vec<usize>,
-    r: Vec<Vec<f64>>,
+pub(crate) struct Qr {
+    pub(crate) reflectors: Vec<(usize, Vec<f64>)>,
+    pub(crate) kept: Vec<usize>,
+    pub(crate) r: Vec<Vec<f64>>,
 }
 
-fn apply_reflector(v: &[f64], start: usize, col: &mut [f64]) {
+pub(crate) fn apply_reflector(v: &[f64], start: usize, col: &mut [f64]) {
     let dot: f64 = v[start..]
         .iter()
         .zip(&col[start..])
@@ -38,7 +38,7 @@ fn apply_reflector(v: &[f64], start: usize, col: &mut [f64]) {
         .for_each(|(c, a)| *c -= 2.0 * dot * a);
 }
 
-fn qr(columns: &[Vec<f64>]) -> Qr {
+pub(crate) fn qr(columns: &[Vec<f64>]) -> Qr {
     let mut cols: Vec<Vec<f64>> = columns.to_vec();
     let n = cols.first().map_or(0, Vec::len);
     let mut reflectors: Vec<(usize, Vec<f64>)> = Vec::new();
@@ -81,7 +81,7 @@ fn qr(columns: &[Vec<f64>]) -> Qr {
     }
 }
 
-fn back_substitute(r: &[Vec<f64>], rhs: &[f64]) -> Vec<f64> {
+pub(crate) fn back_substitute(r: &[Vec<f64>], rhs: &[f64]) -> Vec<f64> {
     let k = rhs.len();
     let mut x = vec![0.0; k];
     for i in (0..k).rev() {
@@ -91,7 +91,7 @@ fn back_substitute(r: &[Vec<f64>], rhs: &[f64]) -> Vec<f64> {
     x
 }
 
-fn xtx_inverse(r: &[Vec<f64>]) -> Vec<Vec<f64>> {
+pub(crate) fn xtx_inverse(r: &[Vec<f64>]) -> Vec<Vec<f64>> {
     let k = r.len();
     let r_inv_columns: Vec<Vec<f64>> = (0..k)
         .map(|c| {
