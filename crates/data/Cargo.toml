@@ -7,5 +7,9 @@ description = "opendo data crate"
 
 [dependencies]
 arrow-array = "60.2.0"
+arrow-buffer = "60.2.0"
 arrow-schema = "60.2.0"
 thiserror = "2.0.21"
+
+[dev-dependencies]
+proptest = "1"
