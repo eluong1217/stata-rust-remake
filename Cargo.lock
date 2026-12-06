@@ -2644,7 +2644,7 @@ dependencies = [
 name = "opendo-estimate"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2662,10 +2662,12 @@ dependencies = [
 name = "opendo-gui"
 version = "0.1.0"
 dependencies = [
+ "arrow-array",
  "eframe",
  "opendo-commands",
  "opendo-data",
  "opendo-lang",
+ "opendo-output",
 ]
 
 [[package]]

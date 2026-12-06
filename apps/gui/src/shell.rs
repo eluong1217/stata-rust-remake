@@ -55,6 +55,10 @@ impl Shell {
         self.results.push('\n');
     }
 
+    pub fn data(&self) -> &opendo_data::Dataset {
+        &self.state.data
+    }
+
     pub fn variables(&self) -> Vec<VariableRow> {
         self.state
             .data
