@@ -1,1 +1,91 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/example_summarize/expected.l
+> og
+  log type:  text
+ opened on:   6 Dec 2026, 04:13:08
+
+. clear
+
+. input byte b float x double d
+
+            b          x           d
+  1.   1   0.1     1.5
+  2.  -2   2.5    -2.5
+  3.   .   .a      0
+  4. 100   1e38    1e300
+  5.  .a  -0.5     .z
+  6. end
+
+. save input, replace
+file input.dta saved
+
+. 
+. use input, clear
+
+. summarize
+
+    Variable |       Obs        Mean    Std. Dev.       Min        Max
+-------------+--------------------------------------------------------
+           b |         3          33    58.04309         -2        100
+           x |         4    2.50e+37    5.00e+37        -.5   1.00e+38
+           d |         4    2.5e+299           .       -2.5   1.0e+300
+
+. summarize, detail
+
+                              b
+-------------------------------------------------------------
+      Percentiles      Smallest
+ 1%           -2             -2
+ 5%           -2              1
+10%           -2            100       Obs                   3
+25%           -2              .       Sum of Wgt.           3
+
+50%            1                      Mean                 33
+                        Largest       Std. Dev.      58.04309
+75%          100              .
+90%          100             -2       Variance           3369
+95%          100              1       Skewness       .7049823
+99%          100            100       Kurtosis            1.5
+
+                              x
+-------------------------------------------------------------
+      Percentiles      Smallest
+ 1%          -.5            -.5
+ 5%          -.5             .1
+10%          -.5            2.5       Obs                   4
+25%          -.2       1.00e+38       Sum of Wgt.           4
+
+50%          1.3                      Mean           2.50e+37
+                        Largest       Std. Dev.      5.00e+37
+75%     5.00e+37            -.5
+90%     1.00e+38             .1       Variance       2.50e+75
+95%     1.00e+38            2.5       Skewness       1.154701
+99%     1.00e+38       1.00e+38       Kurtosis       2.333333
+
+                              d
+-------------------------------------------------------------
+      Percentiles      Smallest
+ 1%         -2.5           -2.5
+ 5%         -2.5              0
+10%         -2.5            1.5       Obs                   4
+25%        -1.25       1.0e+300       Sum of Wgt.           4
+
+50%          .75                      Mean           2.5e+299
+                        Largest       Std. Dev.              
+75%     5.0e+299           -2.5
+90%     1.0e+300              0       Variance               
+95%     1.0e+300            1.5       Skewness              .
+99%     1.0e+300       1.0e+300       Kurtosis              .
+
+. summarize x if x > 0
+
+    Variable |       Obs        Mean    Std. Dev.       Min        Max
+-------------+--------------------------------------------------------
+           x |         3    3.33e+37    5.77e+37         .1   1.00e+38
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file
