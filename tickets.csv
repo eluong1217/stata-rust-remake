@@ -7,7 +7,7 @@ T010,1 DTA,Header and version detection,dta,Detect .dta format 113-119 from publ
 T011,1 DTA,Variable metadata,dta,"Read variable count, observation count, types, names, sort order, display formats, variable labels, dataset label and timestamp.",Metadata matches Stata describe output for corpus files,T010,M,Sonnet 5.5,done
 T012,1 DTA,Data section and missing values,dta,Read byte/int/long/float/double and str1-str2045. Decode system missing and extended missing .a-.z for every numeric type.,Values and missing codes match Stata list output exactly for corpus files,T011,L,Opus 5.5,done
 T013,1 DTA,strL support,dta,"Read strL (GSO) blocks in formats 117+, binary and ASCII strLs.",strL corpus file reads correctly,T012,M,Sonnet 5.5,done
-T014,1 DTA,Value labels and characteristics,dta,Read value label tables and characteristics (chars/notes).,Labels and notes match Stata label list and notes output,T012,M,Sonnet 5.5,todo
+T014,1 DTA,Value labels and characteristics,dta,Read value label tables and characteristics (chars/notes).,Labels and notes match Stata label list and notes output,T012,M,Sonnet 5.5,done
 T015,1 DTA,Text encoding,dta,"Latin-1 for formats below 118, UTF-8 for 118 and later.",Non-ASCII labels decode correctly in both eras,T012,S,Sonnet 5.5,todo
 T016,1 DTA,Writer,dta,"Write formats 118 and 119 including labels, strL, extended missing.",Round trip read-write-read is lossless; files written open in real Stata,T013;T014;T015,L,Opus 5.5,todo
 T017,1 DTA,Fuzzing and robustness,dta,"cargo-fuzz target on the reader; malformed files return errors, never panic.",Fuzzer runs 10 minutes without panics,T012,S,Sonnet 5.5,todo
