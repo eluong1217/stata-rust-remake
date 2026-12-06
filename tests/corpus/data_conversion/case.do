@@ -1,8 +1,8 @@
 clear
-input str5 city str6 num float v
-  "rome"   "12"    1.5
-  "oslo"   "$1,000" 2
-  "rome"   ""      3
+input float v str5 city str6 num
+  1.5   "rome"   "12"
+  2   "oslo"   "$1,000"
+  3   "rome"   ""
 end
 save input, replace
 
