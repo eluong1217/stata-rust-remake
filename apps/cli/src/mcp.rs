@@ -1,73 +1,15 @@
 use std::io::{self, BufRead, Write};
 
-use opendo_commands::{
-    register_describe, register_egen, register_generation, register_io, register_sorting,
-    register_structural, DataState, Registry,
-};
-use opendo_lang::{run_source, Context, Host, MacroScope, MacroStore, Session, StataError};
+use opendo_estimate::Frontend;
+use opendo_lang::{run_source, Session};
 use serde_json::{json, Value};
 
 const PROTOCOL_VERSION: &str = "2024-11-05";
 
-struct Frontend {
-    registry: Registry<DataState>,
-    state: DataState,
-}
-
-impl Host for Frontend {
-    fn execute(
-        &mut self,
-        command: &str,
-        macros: &mut MacroStore,
-        context: Context,
-    ) -> Result<(), StataError> {
-        for (prefix, scope) in [
-            ("local ", MacroScope::Local),
-            ("global ", MacroScope::Global),
-        ] {
-            if let Some(body) = command.strip_prefix(prefix) {
-                return macros
-                    .define(scope, body)
-                    .map_err(|e| StataError::new(198, e.to_string()));
-            }
-        }
-        self.registry.execute(command, &mut self.state, context)
-    }
-
-    fn condition(&mut self, _expression: &str, _context: Context) -> Result<bool, StataError> {
-        Err(StataError::new(198, "conditions are not supported here"))
-    }
-
-    fn expand_varlist(&mut self, _varlist: &str) -> Result<Vec<String>, StataError> {
-        Err(StataError::new(
-            198,
-            "varlist expansion is not supported here",
-        ))
-    }
-}
-
+#[derive(Default)]
 pub struct McpServer {
     frontend: Frontend,
     session: Session,
-}
-
-impl Default for McpServer {
-    fn default() -> Self {
-        let mut registry = Registry::new();
-        register_structural(&mut registry);
-        register_generation(&mut registry);
-        register_egen(&mut registry);
-        register_sorting(&mut registry);
-        register_io(&mut registry);
-        register_describe(&mut registry);
-        McpServer {
-            frontend: Frontend {
-                registry,
-                state: DataState::new(),
-            },
-            session: Session::default(),
-        }
-    }
 }
 
 fn text_property(description: &str) -> Value {

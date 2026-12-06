@@ -1,10 +1,5 @@
-use opendo_commands::{
-    register_describe, register_generation, register_io, register_sorting, register_structural,
-    DataState, Registry,
-};
+use opendo_estimate::Frontend;
 use opendo_lang::{run_source, Context, Session};
-
-use crate::host::ShellHost;
 
 pub struct VariableRow {
     pub name: String,
@@ -13,30 +8,12 @@ pub struct VariableRow {
     pub label: String,
 }
 
+#[derive(Default)]
 pub struct Shell {
-    registry: Registry<DataState>,
-    state: DataState,
+    frontend: Frontend,
     pub results: String,
     pub history: Vec<String>,
     session: Session,
-}
-
-impl Default for Shell {
-    fn default() -> Self {
-        let mut registry = Registry::new();
-        register_structural(&mut registry);
-        register_generation(&mut registry);
-        register_sorting(&mut registry);
-        register_io(&mut registry);
-        register_describe(&mut registry);
-        Shell {
-            registry,
-            state: DataState::new(),
-            results: String::new(),
-            history: Vec::new(),
-            session: Session::default(),
-        }
-    }
 }
 
 impl Shell {
@@ -47,11 +24,12 @@ impl Shell {
         }
         self.history.push(line.to_string());
         self.results.push_str(&format!(". {line}\n"));
-        let before = self.state.output.len();
-        let result = self
-            .registry
-            .execute(line, &mut self.state, Context::default());
-        self.results.push_str(&self.state.output[before..]);
+        let before = self.frontend.state.output.len();
+        let result =
+            self.frontend
+                .registry
+                .execute(line, &mut self.frontend.state, Context::default());
+        self.results.push_str(&self.frontend.state.output[before..]);
         if let Err(error) = result {
             self.results
                 .push_str(&format!("{}\nr({});\n", error.message, error.rc));
@@ -60,21 +38,17 @@ impl Shell {
     }
 
     pub fn data(&self) -> &opendo_data::Dataset {
-        &self.state.data
+        &self.frontend.state.data
     }
 
     pub fn is_command(&self, word: &str) -> bool {
-        self.registry.resolve(word).is_some()
+        self.frontend.registry.resolve(word).is_some()
     }
 
     pub fn run_do(&mut self, file: &str, source: &str) {
-        let before = self.state.output.len();
-        let mut host = ShellHost {
-            registry: &self.registry,
-            state: &mut self.state,
-        };
-        let result = run_source(&mut self.session, file, source, &mut host);
-        self.results.push_str(&self.state.output[before..]);
+        let before = self.frontend.state.output.len();
+        let result = run_source(&mut self.session, file, source, &mut self.frontend);
+        self.results.push_str(&self.frontend.state.output[before..]);
         if let Err(error) = result {
             self.results.push_str(&format!("{error}\n"));
         }
@@ -82,7 +56,8 @@ impl Shell {
     }
 
     pub fn variables(&self) -> Vec<VariableRow> {
-        self.state
+        self.frontend
+            .state
             .data
             .variables()
             .iter()
@@ -131,6 +106,27 @@ mod tests {
         shell.run_do("t.do", "clear\nfrobnicate\n");
         assert!(shell.results.contains("t.do, line 2"));
         assert!(shell.results.contains("r(199);"));
+    }
+
+    #[test]
+    fn run_do_matches_the_cli_recorded_output() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/run_basic");
+        let dta = std::env::temp_dir().join("opendo_run_basic_gui.dta");
+        let csv = dir.join("data.csv");
+        let source = std::fs::read_to_string(dir.join("input.do"))
+            .unwrap()
+            .replace("{DTA}", &dta.display().to_string())
+            .replace("{CSV}", &csv.display().to_string());
+        let mut shell = Shell::default();
+        shell.run_do("run_basic.do", &source);
+        let output = shell
+            .results
+            .strip_suffix('\n')
+            .unwrap()
+            .replace(&dta.display().to_string(), "{DTA}")
+            .replace(&csv.display().to_string(), "{CSV}");
+        let expected = std::fs::read_to_string(dir.join("expected.txt")).unwrap();
+        assert_eq!(output, expected);
     }
 
     #[test]

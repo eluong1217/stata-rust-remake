@@ -8,6 +8,7 @@ description = "opendo gui app"
 [dependencies]
 opendo-commands = { path = "../../crates/commands" }
 opendo-data = { path = "../../crates/data" }
+opendo-estimate = { path = "../../crates/estimate" }
 opendo-eval = { path = "../../crates/eval" }
 opendo-lang = { path = "../../crates/lang" }
 opendo-output = { path = "../../crates/output" }

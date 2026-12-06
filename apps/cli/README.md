@@ -9,6 +9,7 @@ The `opendo` binary reads `.dta` files:
 - `opendo describe FILE`: Stata-style `describe` output.
 - `opendo list FILE [--rows N]`: boxed `list` table (value labels shown).
 - `opendo export FILE --to csv|parquet [--out PATH]`: writes next to FILE by default.
+- `opendo run FILE.do`: runs a do-file with every implemented command (the `opendo_estimate::Frontend` shared with the GUI and MCP server), prints the log, and on failure prints `file, line N: message` and `r(code);` to stderr.
 
 Failures print the message and `r(code);` to stderr and exit non-zero.
 

@@ -3,6 +3,7 @@ mod design;
 mod dist;
 mod error;
 mod estore;
+mod frontend;
 mod fvdisplay;
 mod fverror;
 mod fvparse;
@@ -25,6 +26,7 @@ pub use dist::{
 };
 pub use error::EstimateError;
 pub use estore::EStore;
+pub use frontend::{register_all, Frontend};
 pub use fverror::FvError;
 pub use fvparse::{parse_terms, Base, Factor, Kind, Term, TsKind, TsOp};
 pub use ml::{binary_ml, BinaryFit, Link};

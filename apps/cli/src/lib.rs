@@ -10,6 +10,8 @@ use std::path::Path;
 
 use opendo_data::{dataset_from_dta, Dataset};
 use opendo_dta::read_dta;
+use opendo_estimate::Frontend;
+use opendo_lang::{run_source, DoError, Session};
 
 pub use describe::describe;
 pub use error::CliError;
@@ -32,9 +34,32 @@ pub fn load(path: &Path) -> Result<Loaded, CliError> {
 
 fn usage() -> CliError {
     CliError::Usage(
-        "usage: opendo describe FILE | list FILE [--rows N] | export FILE --to csv|parquet [--out PATH]"
+        "usage: opendo describe FILE | list FILE [--rows N] | export FILE --to csv|parquet [--out PATH] | run FILE.do | mcp"
             .to_string(),
     )
+}
+
+pub fn run_do(path: &Path) -> (String, Result<(), DoError>) {
+    let Ok(source) = std::fs::read_to_string(path) else {
+        let file = path.display().to_string();
+        return (
+            String::new(),
+            Err(DoError {
+                message: format!("file {file} not found"),
+                file,
+                line: 0,
+                rc: 601,
+            }),
+        );
+    };
+    let mut frontend = Frontend::default();
+    let result = run_source(
+        &mut Session::default(),
+        &path.display().to_string(),
+        &source,
+        &mut frontend,
+    );
+    (frontend.state.output, result)
 }
 
 pub fn run(args: &[String]) -> Result<String, CliError> {

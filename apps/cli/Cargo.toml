@@ -14,6 +14,7 @@ arrow-array = "60.2.0"
 opendo-commands = { version = "0.1.0", path = "../../crates/commands" }
 opendo-data = { path = "../../crates/data" }
 opendo-dta = { path = "../../crates/dta" }
+opendo-estimate = { path = "../../crates/estimate" }
 opendo-lang = { version = "0.1.0", path = "../../crates/lang" }
 opendo-output = { path = "../../crates/output" }
 serde_json = "1.0.154"

@@ -1,7 +1,6 @@
 mod browser;
 mod editor;
 mod highlight;
-mod host;
 mod portable;
 mod shell;
 
