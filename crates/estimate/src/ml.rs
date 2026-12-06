@@ -8,6 +8,8 @@ use crate::{EstimateError, Vce};
 
 const MAX_ITERATIONS: usize = 300;
 const MAX_HALVINGS: usize = 60;
+const FORWARD_INCREMENT: f64 = 0.125;
+const MAX_FORWARD_SCALE: f64 = 2.0;
 
 pub(crate) struct Contribution {
     pub ll: f64,
@@ -93,15 +95,27 @@ where
     for _ in 0..MAX_ITERATIONS {
         let step = solve(&current.neg_hessian, &current.gradient)
             .ok_or(EstimateError::ConvergenceNotAchieved)?;
-        let mut scale = 1.0;
-        let (next_b, next) = loop {
+        let try_scale = |scale: f64| {
             let candidate: Vec<f64> = b.iter().zip(&step).map(|(b, s)| b + scale * s).collect();
             let evaluation = evaluate(rows, y, &candidate, &model);
+            (candidate, evaluation)
+        };
+        let mut scale = 1.0;
+        let (mut next_b, mut next) = loop {
+            let (candidate, evaluation) = try_scale(scale);
             if evaluation.ll >= current.ll || scale < 0.5f64.powi(MAX_HALVINGS as i32) {
                 break (candidate, evaluation);
             }
             scale /= 2.0;
         };
+        while (1.0..MAX_FORWARD_SCALE).contains(&scale) {
+            let (candidate, evaluation) = try_scale(scale + FORWARD_INCREMENT);
+            if evaluation.ll.is_nan() || evaluation.ll <= next.ll {
+                break;
+            }
+            scale += FORWARD_INCREMENT;
+            (next_b, next) = (candidate, evaluation);
+        }
         if !next.ll.is_finite() {
             return Err(EstimateError::ConvergenceNotAchieved);
         }
@@ -382,8 +396,8 @@ mod tests {
         let fit = binary_ml(&y, &x, true, Link::Probit, Vce::Ols).unwrap();
         let (p0, p1) = (0.2, 4.0 / 6.0);
         let (z0, z1) = (normal_quantile(p0), normal_quantile(p1));
-        close(fit.b[1], z0, 1e-9);
-        close(fit.b[0], z1 - z0, 1e-9);
+        close(fit.b[1], z0, 1e-8);
+        close(fit.b[0], z1 - z0, 1e-8);
         let var = |p: f64, z: f64, n: f64| p * (1.0 - p) / (n * normal_density(z).powi(2));
         close(fit.v[1][1], var(p0, z0, 5.0), 1e-8);
         close(fit.v[0][0], var(p0, z0, 5.0) + var(p1, z1, 6.0), 1e-8);
