@@ -1,1 +1,51 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/developer/Documents/godot-projects/stata-clone/claude/tests/corpus/pkg_rowstats/expected.log
+  log type:  text
+ opened on:   6 Dec 2026, 17:23:35
+
+. clear
+
+. input byte id float a float b float c
+
+           id          a          b          c
+  1. 1 1 2 3
+  2. 2 4 . 6
+  3. 3 . . .
+  4. end
+
+. capture program drop rowstats
+
+. program define rowstats
+  1.     version 13
+  2.     syntax varlist(numeric min=2), Prefix(name)
+  3.     tempvar n total
+  4.     quietly generate double `total' = 0
+  5.     quietly generate byte `n' = 0
+  6.     foreach v of local varlist {
+  7.         quietly replace `total' = `total' + `v' if !missing(`v')
+  8.         quietly replace `n' = `n' + 1 if !missing(`v')
+  9.     }
+ 10.     quietly generate double `prefix'_mean = `total' / `n' if `n' > 0
+ 11.     quietly generate byte `prefix'_n = `n'
+ 12. end
+
+. rowstats a b c, prefix(r)
+
+. list
+
+     +-------------------------------+
+     | id   a   b   c   r_mean   r_n |
+     |-------------------------------|
+  1. |  1   1   2   3        2     3 |
+  2. |  2   4   .   6        5     2 |
+  3. |  3   .   .   .        .     0 |
+     +-------------------------------+
+
+. capture rowstats a, prefix(r)
+
+. display _rc
+102
+
+. 
+end of do-file

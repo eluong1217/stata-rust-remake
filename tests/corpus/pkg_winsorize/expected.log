@@ -1,1 +1,60 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/developer/Documents/godot-projects/stata-clone/claude/tests/corpus/pkg_winsorize/expected.log
+  log type:  text
+ opened on:   6 Dec 2026, 17:23:35
+
+. clear
+
+. input byte id float x
+
+           id          x
+  1. 1 1
+  2. 2 2
+  3. 3 3
+  4. 4 4
+  5. 5 100
+  6. end
+
+. capture program drop winsorize
+
+. program define winsorize, rclass
+  1.     version 13
+  2.     syntax varname [if] [in], GENerate(name) [Cut(real 4)]
+  3.     marksample touse
+  4.     tempvar capped
+  5.     quietly generate double `capped' = `varlist' if `touse'
+  6.     quietly replace `capped' = min(`capped', `cut') if `touse'
+  7.     quietly generate double `generate' = `capped'
+  8.     quietly summarize `generate' if `touse'
+  9.     return scalar mean = r(mean)
+ 10.     return scalar N = r(N)
+ 11. end
+
+. winsorize x, gen(xw) cut(4)
+
+. return list
+
+scalars:
+                  r(N) =  5
+               r(mean) =  2.8
+
+. list
+
+     +---------------+
+     | id     x   xw |
+     |---------------|
+  1. |  1     1    1 |
+  2. |  2     2    2 |
+  3. |  3     3    3 |
+  4. |  4     4    4 |
+  5. |  5   100    4 |
+     +---------------+
+
+. winsorize x if id < 4, gen(xw2)
+
+. display r(mean)
+2
+
+. 
+end of do-file

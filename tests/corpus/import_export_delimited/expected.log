@@ -1,1 +1,88 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/developer/Documents/godot-projects/stata-clone/claude/tests/corpus/import_export_delimited/expe
+> cted.log
+  log type:  text
+ opened on:   6 Dec 2026, 17:23:35
+
+. use input, clear
+
+. export delimited using out.csv, replace
+(note: file out.csv not found)
+file out.csv saved
+
+. capture noisily export delimited using out.csv
+file out.csv already exists
+
+. import delimited using out.csv, clear
+(3 vars, 4 obs)
+
+. describe
+
+Contains data
+  obs:             4                          
+ vars:             3                          
+ size:            32                          
+-------------------------------------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+-------------------------------------------------------------------------------------------------------------------
+id              byte    %8.0g                 
+name            str3    %9s                   
+score           float   %9.0g                 
+-------------------------------------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. list
+
+     +-------------------+
+     | id   name   score |
+     |-------------------|
+  1. |  1    ann    10.5 |
+  2. |  2    bob      20 |
+  3. |  3     cy   30.25 |
+  4. |  4    dee      40 |
+     +-------------------+
+
+. export delimited id name using out2.csv if id > 1, replace delimiter(";")
+(note: file out2.csv not found)
+file out2.csv saved
+
+. import delimited using out2.csv, delimiters(";") clear
+(2 vars, 3 obs)
+
+. list
+
+     +-----------+
+     | id   name |
+     |-----------|
+  1. |  2    bob |
+  2. |  3     cy |
+  3. |  4    dee |
+     +-----------+
+
+. import delimited using out2.csv, delimiters(";") varnames(nonames) clear
+(2 vars, 4 obs)
+
+. describe
+
+Contains data
+  obs:             4                          
+ vars:             2                          
+ size:            24                          
+-------------------------------------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+-------------------------------------------------------------------------------------------------------------------
+v1              str2    %9s                   
+v2              str4    %9s                   
+-------------------------------------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file
