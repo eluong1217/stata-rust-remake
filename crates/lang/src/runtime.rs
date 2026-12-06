@@ -64,6 +64,7 @@ pub trait Host {
     ) -> Result<(), StataError>;
     fn condition(&mut self, expression: &str, context: Context) -> Result<bool, StataError>;
     fn expand_varlist(&mut self, varlist: &str) -> Result<Vec<String>, StataError>;
+    fn return_from_rclass(&mut self) {}
     fn read_file(&mut self, path: &str) -> Result<String, StataError> {
         std::fs::read_to_string(path)
             .map_err(|_| StataError::new(601, format!("file {path} not found")))
@@ -206,6 +207,7 @@ impl<H: Host> Runner<'_, H> {
             "exit" => exit(args),
             "error" => raise(args),
             "program" => self.program_command(args),
+            "version" => Ok(()),
             "args" => self.args_command(args, macros),
             "tempvar" | "tempname" | "tempfile" => self.temp_command(word, args, macros),
             "syntax" => self.syntax_command(args, macros),

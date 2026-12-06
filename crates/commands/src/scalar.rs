@@ -129,6 +129,11 @@ impl StataCommand<DataState> for Return {
     ) -> Result<(), StataError> {
         reject_options(command, &[])?;
         let prefix = if self.extended { 'e' } else { 'r' };
+        if !self.extended {
+            if let Some(result) = return_value(command, state) {
+                return result;
+            }
+        }
         match command.arguments.trim() {
             "list" => {
                 let lines = return_lines(prefix, store(state, self.extended));
@@ -148,6 +153,45 @@ impl StataCommand<DataState> for Return {
             _ => Err(invalid_syntax()),
         }
     }
+}
+
+fn return_value(command: &Command, state: &mut DataState) -> Option<Result<(), StataError>> {
+    let words: Vec<&str> = command.arguments.split_whitespace().collect();
+    match words.as_slice() {
+        ["scalar", name] => Some(return_scalar(command, state, name)),
+        ["local", name, ..] => {
+            let text = command.raw.trim_start();
+            let text = text
+                .splitn(3, char::is_whitespace)
+                .nth(2)
+                .unwrap_or("")
+                .trim();
+            let text = text
+                .strip_prefix('"')
+                .and_then(|inner| inner.strip_suffix('"'))
+                .unwrap_or(text);
+            let macros = &mut state.results.returning.macros;
+            macros.retain(|(candidate, _)| candidate != name);
+            macros.insert(0, (name.to_string(), text.to_string()));
+            Some(Ok(()))
+        }
+        _ => None,
+    }
+}
+
+fn return_scalar(command: &Command, state: &mut DataState, name: &str) -> Result<(), StataError> {
+    if !valid_name(name) {
+        return Err(StataError::new(198, format!("invalid name {name}")));
+    }
+    let text = command
+        .exp
+        .as_deref()
+        .ok_or_else(|| StataError::new(100, "= required"))?;
+    let value = evaluate_scalar(text, &state.results)?;
+    let scalars = &mut state.results.returning.scalars;
+    scalars.retain(|(candidate, _)| candidate != name);
+    scalars.insert(0, (name.to_string(), value));
+    Ok(())
 }
 
 fn store(state: &DataState, extended: bool) -> &ReturnStore {

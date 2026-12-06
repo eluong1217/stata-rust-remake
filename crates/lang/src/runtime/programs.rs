@@ -15,6 +15,7 @@ const MAX_DEPTH: usize = 50;
 pub struct Program {
     pub file: String,
     pub body: Vec<Node>,
+    pub rclass: bool,
 }
 
 pub(super) fn call_locals(args: &str) -> HashMap<String, String> {
@@ -63,13 +64,15 @@ impl<H: Host> Runner<'_, H> {
         if name.is_empty() {
             return Err(failure(198, "invalid syntax"));
         }
-        let replace = options.split_whitespace().any(|word| word == "replace");
+        let has_option = |name: &str| options.split_whitespace().any(|word| word == name);
+        let replace = has_option("replace");
         if self.programs.contains_key(name) && !replace {
             return Err(failure(110, format!("{name} already defined")));
         }
         let program = Program {
             file: file.to_string(),
             body: body.to_vec(),
+            rclass: has_option("rclass"),
         };
         self.programs.insert(name.to_string(), Arc::new(program));
         Ok(())
@@ -105,6 +108,17 @@ impl<H: Host> Runner<'_, H> {
         let frame = self.frames.pop().unwrap_or_default();
         self.release(frame, macros);
         macros.swap_locals(saved);
+        let result = match result {
+            Ok(())
+            | Err(RunError::Host {
+                error: Failure::Exit,
+                ..
+            }) => Ok(()),
+            other => other,
+        };
+        if result.is_ok() && program.rclass {
+            self.host.return_from_rclass();
+        }
         match result {
             Ok(()) => Ok(()),
             Err(RunError::Control(error)) => Err(program_failure(&program.file, error)),

@@ -61,7 +61,7 @@ impl StataCommand<DataState> for Summarize {
         &self,
         command: &Command,
         state: &mut DataState,
-        _context: Context,
+        context: Context,
     ) -> Result<(), StataError> {
         reject_options(command, &["detail", "d", "de", "det", "deta", "detai"])?;
         let names = names_or_all(command, &state.data)?;
@@ -74,6 +74,10 @@ impl StataCommand<DataState> for Summarize {
         for name in &names {
             let values = column_values(&state.data, name, &selected)?;
             columns.push((name.clone(), values.and_then(observed_moments)));
+        }
+        store_results(state, columns.last().and_then(|(_, m)| m.as_ref()));
+        if context.quiet {
+            return Ok(());
         }
         if detail {
             for (name, moments) in &columns {
@@ -99,6 +103,29 @@ impl StataCommand<DataState> for Summarize {
             }
         }
         Ok(())
+    }
+}
+
+fn store_results(state: &mut DataState, moments: Option<&Moments>) {
+    let r = &mut state.results.r;
+    r.clear();
+    let Some(m) = moments else {
+        r.set_scalar("N", crate::Value::number(0.0));
+        return;
+    };
+    let count = m.count() as f64;
+    let missing = f64::NAN;
+    for (name, value) in [
+        ("N", count),
+        ("sum_w", count),
+        ("mean", m.mean),
+        ("Var", m.variance.unwrap_or(missing)),
+        ("sd", m.std_dev().unwrap_or(missing)),
+        ("min", m.minimum()),
+        ("max", m.maximum()),
+        ("sum", m.sum),
+    ] {
+        r.set_scalar(name, crate::Value::number(value));
     }
 }
 

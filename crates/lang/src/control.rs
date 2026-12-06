@@ -219,6 +219,19 @@ fn parse_statement(rows: &mut Rows, pos: &mut usize) -> Result<Node, ControlErro
             Ok(Node::Break { line })
         }
         "else" => Err(ControlError::DanglingElse { line }),
+        "input" if text != word => {
+            let length = rows[*pos..]
+                .iter()
+                .position(|(_, row)| row == "end")
+                .ok_or(ControlError::MissingEnd { line })?;
+            let text = rows[*pos..*pos + length]
+                .iter()
+                .map(|(_, row)| row.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+            *pos += length + 1;
+            Ok(Node::Command { line, text })
+        }
         "program" if defines_program(&text) => {
             *pos += 1;
             let body = parse_program_body(rows, pos, line)?;
@@ -597,6 +610,12 @@ mod tests {
         assert_eq!(run(src), ["display small", "display mid", "display big"]);
         let src = "if 0 {\ndisplay a\n} else {\ndisplay b\n}";
         assert_eq!(run(src), ["display b"]);
+    }
+
+    #[test]
+    fn input_block_becomes_one_command() {
+        let out = run("input x y\n1 2\n. 3\nend\ndisplay done");
+        assert_eq!(out, ["input x y\n1 2\n. 3", "display done"]);
     }
 
     #[test]
