@@ -184,13 +184,6 @@ fn logit_probit_corpus_case() -> TestResult {
             .lines()
             .filter(|l| !l.trim().is_empty())
             .map(|l| l.trim_end().to_string())
-            .filter(|l| !is_intermediate_iteration(l))
-            .map(|l| without_lincom_estimate(&l))
-            .collect();
-        let want: Vec<String> = want
-            .into_iter()
-            .filter(|l| !is_intermediate_iteration(l))
-            .map(|l| without_lincom_estimate(&l))
             .collect();
         if got != want {
             mismatches.push(format!(
@@ -202,15 +195,4 @@ fn logit_probit_corpus_case() -> TestResult {
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
     Ok(())
-}
-
-fn without_lincom_estimate(line: &str) -> String {
-    match line.strip_prefix("         (1) |") {
-        Some(rest) => format!("(1) |{}", rest.get(11..).unwrap_or("")),
-        None => line.to_string(),
-    }
-}
-
-fn is_intermediate_iteration(line: &str) -> bool {
-    line.starts_with("Iteration ") && !line.starts_with("Iteration 0:")
 }
