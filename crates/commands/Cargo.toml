@@ -6,3 +6,4 @@ license.workspace = true
 description = "opendo commands crate"
 
 [dependencies]
+opendo-lang = { path = "../lang" }
