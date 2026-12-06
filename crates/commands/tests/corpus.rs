@@ -4,8 +4,8 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
 use opendo_commands::{
-    register_describe, register_generation, register_io, register_sorting, register_structural,
-    DataState, Registry,
+    register_describe, register_generation, register_io, register_reshape, register_sorting,
+    register_structural, DataState, Registry,
 };
 use opendo_data::{dataset_from_dta, Dataset};
 use opendo_dta::read_dta;
@@ -14,9 +14,9 @@ use opendo_lang::Context;
 type TestResult = Result<(), Box<dyn Error>>;
 
 const PLACEHOLDER: &str = "NEEDS_STATA_OUTPUT";
-const RUNNABLE: [&str; 15] = [
+const RUNNABLE: [&str; 16] = [
     "count", "generate", "gen", "replace", "drop", "keep", "rename", "order", "sort", "gsort",
-    "clear", "use", "save", "describe", "list",
+    "clear", "use", "save", "describe", "list", "reshape",
 ];
 const NOT_YET: [&str; 3] = ["input", "save", "end"];
 
@@ -33,6 +33,7 @@ fn registry() -> Registry<DataState> {
     register_sorting(&mut registry);
     register_io(&mut registry);
     register_describe(&mut registry);
+    register_reshape(&mut registry);
     registry
 }
 
@@ -162,4 +163,9 @@ fn data_generate_sort_matches_stata() -> TestResult {
 #[test]
 fn data_use_save_matches_stata() -> TestResult {
     replay("data_use_save")
+}
+
+#[test]
+fn reshape_long_wide_matches_stata() -> TestResult {
+    replay("reshape_long_wide")
 }
