@@ -92,6 +92,18 @@ fn narrow(data: &mut Dataset, spec: &str) -> Result<(), StataError> {
     Ok(())
 }
 
+fn split_selection(file: &str) -> (&str, &str) {
+    let file = file.trim();
+    let cut = [" if ", " in "]
+        .iter()
+        .filter_map(|word| file.find(word))
+        .min();
+    match cut {
+        Some(at) => (file[..at].trim(), file[at..].trim()),
+        None => (file, ""),
+    }
+}
+
 struct Use;
 
 impl StataCommand<DataState> for Use {
@@ -113,19 +125,26 @@ impl StataCommand<DataState> for Use {
         reject_options(command, &["clear"])?;
         let clear = command.options.iter().any(|o| o.name == "clear");
         let (spec, file) = split_using(options_text(command));
-        if spec.is_none() && has_row_selection(command) {
-            return Err(invalid_syntax());
-        }
-        let name = file_name(file)?;
+        let plain_selection = spec.is_none() && has_row_selection(command);
+        let (file, tail) = split_selection(file);
+        let name = file_name(if plain_selection {
+            &command.arguments
+        } else {
+            file
+        })?;
         if state.changed && !clear {
-            return Err(StataError::new(
-                4,
-                "no; dataset in memory has changed since last saved",
-            ));
+            return Err(StataError::new(4, "no; data in memory would be lost"));
         }
         let mut data = read_dataset(&resolve(state, &name), &name)?;
+        if !tail.is_empty() {
+            narrow(&mut data, tail)?;
+        }
         if let Some(spec) = spec {
             narrow(&mut data, spec)?;
+        }
+        if plain_selection {
+            let rows = selected_rows(command, &data)?;
+            data.retain_rows(&rows).map_err(data_error)?;
         }
         state.data = data;
         state.changed = false;
