@@ -116,9 +116,9 @@ fn tabulate_twoway_cross_counts() -> TestResult {
     let mut state = state()?;
     let lines = run(&mut state, "tabulate g s")?;
     assert_eq!(lines.len(), 7);
-    assert_eq!(lines[3], "         1 |          1          1 |          2 ");
-    assert_eq!(lines[4], "         2 |          2          1 |          3 ");
-    assert_eq!(lines[6], "     Total |          3          2 |          5 ");
+    assert_eq!(lines[3], "         1 |         1          1 |         2 ");
+    assert_eq!(lines[4], "         2 |         2          1 |         3 ");
+    assert_eq!(lines[6], "     Total |         3          2 |         5 ");
     Ok(())
 }
 
