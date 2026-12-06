@@ -34,7 +34,7 @@ T051b,5 Commands,"Data management: generate, replace, sort, gsort",commands,gene
 T051c,5 Commands,Data management: use and save,commands,"use and save through the DTA bridge with replace, clear, if/in options and Stata r() codes.",Corpus cases pass for each command,T051a,M,Sonnet 5.5,done
 T051d,5 Commands,Data management: describe and list,commands,describe and list with Stata-exact output formatting.,Corpus cases pass for each command,T051b;T051c,M,Sonnet 5.5,done
 T052,5 Commands,Labels and formats,commands,"label variable/define/values/list, notes, format.",Corpus cases pass; saved .dta keeps labels,T051d,M,Sonnet 5.5,todo
-T053,5 Commands,egen core,commands,"egen mean, sum, total, count, max, min, sd, group, tag, rowmean, rowtotal, with by().",Results match Stata on corpus,T051d,M,Sonnet 5.5,todo
+T053,5 Commands,egen core,commands,"egen mean, sum, total, count, max, min, sd, group, tag, rowmean, rowtotal, with by().",Results match Stata on corpus,T051d,M,Sonnet 5.5,done
 T054,5 Commands,merge and append,commands,"merge 1:1, m:1, 1:m with _merge, keep(), assert(), gen(), keepusing(); append.",Results and _merge tables match Stata,T051d,L,Opus 5.5,todo
 T055,5 Commands,reshape,commands,"reshape long and wide with i() j(), string j, error messages for non-unique i.",Corpus cases pass both directions,T051d,L,Opus 5.5,todo
 T056,5 Commands,Aggregation and conversion,commands,"collapse (common stats, by()), contract, duplicates, encode/decode, destring/tostring.",Corpus cases pass,T051d,M,Sonnet 5.5,todo
