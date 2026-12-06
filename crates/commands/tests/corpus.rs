@@ -82,13 +82,25 @@ fn replay(name: &str) -> TestResult {
     state.directory = Some(scratch_copy(&dir, name)?);
     let mut loaded = false;
     for block in blocks(&log) {
-        let word = block.command.split_whitespace().next().unwrap_or("");
+        let command_text = block.command.trim_start_matches("capture noisily ");
+        let word = command_text.split_whitespace().next().unwrap_or("");
         if word == "use" || (RUNNABLE.contains(&word) && loaded) {
             let before = state.output.len();
-            registry
-                .execute(&block.command, &mut state, Context::default())
-                .map_err(|e| format!("{}: r({}) {}", block.command, e.rc, e.message))?;
-            let printed: Vec<String> = state.output[before..].lines().map(str::to_string).collect();
+            let noisily = block.command.strip_prefix("capture noisily ");
+            let command = noisily.unwrap_or(&block.command);
+            let result = registry.execute(command, &mut state, Context::default());
+            let mut printed: Vec<String> =
+                state.output[before..].lines().map(str::to_string).collect();
+            match (result, noisily) {
+                (Err(e), Some(_)) => {
+                    printed.push(e.message);
+                    printed.push(format!("r({});", e.rc));
+                }
+                (Err(e), None) => {
+                    return Err(format!("{}: r({}) {}", block.command, e.rc, e.message).into())
+                }
+                (Ok(()), _) => {}
+            }
             assert_eq!(printed, block.output, "output of `{}`", block.command);
             loaded = loaded || word == "use";
         } else {
