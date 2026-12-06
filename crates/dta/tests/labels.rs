@@ -149,7 +149,10 @@ fn tables_bytes(release: Release, order: ByteOrder) -> Vec<u8> {
         if tagged {
             bytes.extend_from_slice(b"<lbl>");
         }
-        bytes.extend(sized(order, table_body(release, order, &table)));
+        let body = table_body(release, order, &table);
+        let table_len = body.len() - name_width(release) - 3;
+        bytes.extend(encode(order, (table_len as u32).to_be_bytes()));
+        bytes.extend(body);
         if tagged {
             bytes.extend_from_slice(b"</lbl>");
         }

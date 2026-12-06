@@ -10,12 +10,12 @@ const BINARY_INT: u8 = 252;
 const BINARY_LONG: u8 = 253;
 const BINARY_FLOAT: u8 = 254;
 const BINARY_DOUBLE: u8 = 255;
-const TAGGED_STRL: u16 = 32768;
-const TAGGED_DOUBLE: u16 = 65526;
-const TAGGED_FLOAT: u16 = 65527;
-const TAGGED_LONG: u16 = 65528;
-const TAGGED_INT: u16 = 65529;
-const TAGGED_BYTE: u16 = 65530;
+pub(crate) const TAGGED_STRL: u16 = 32768;
+pub(crate) const TAGGED_DOUBLE: u16 = 65526;
+pub(crate) const TAGGED_FLOAT: u16 = 65527;
+pub(crate) const TAGGED_LONG: u16 = 65528;
+pub(crate) const TAGGED_INT: u16 = 65529;
+pub(crate) const TAGGED_BYTE: u16 = 65530;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VarType {

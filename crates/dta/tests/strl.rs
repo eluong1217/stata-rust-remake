@@ -64,14 +64,17 @@ fn reference(release: Release, order: ByteOrder, variable: u32, observation: u64
             bytes.extend(encode(order, variable.to_be_bytes()));
             bytes.extend(encode(order, (observation as u32).to_be_bytes()));
         }
-        Release::V118 => bytes.extend(encode(
-            order,
-            (observation << 16 | u64::from(variable)).to_be_bytes(),
-        )),
-        _ => bytes.extend(encode(
-            order,
-            (observation << 24 | u64::from(variable)).to_be_bytes(),
-        )),
+        _ => {
+            let variable_bytes = if release == Release::V118 { 2 } else { 3 };
+            let mut variable = variable.to_be_bytes()[4 - variable_bytes..].to_vec();
+            let mut observation = observation.to_be_bytes()[variable_bytes..].to_vec();
+            if order == ByteOrder::Lsf {
+                variable.reverse();
+                observation.reverse();
+            }
+            bytes.extend(variable);
+            bytes.extend(observation);
+        }
     }
     bytes.try_into().unwrap()
 }
