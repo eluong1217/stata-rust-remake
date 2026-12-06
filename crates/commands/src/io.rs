@@ -18,7 +18,7 @@ pub fn register_io(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Save));
 }
 
-fn file_name(text: &str) -> Result<String, StataError> {
+pub(crate) fn file_name(text: &str) -> Result<String, StataError> {
     let name = text.trim().trim_matches('"');
     if name.is_empty() {
         return Err(StataError::new(100, "filename required"));
@@ -30,14 +30,14 @@ fn file_name(text: &str) -> Result<String, StataError> {
     Ok(path.to_string_lossy().into_owned())
 }
 
-fn resolve(state: &DataState, name: &str) -> PathBuf {
+pub(crate) fn resolve(state: &DataState, name: &str) -> PathBuf {
     match &state.directory {
         Some(directory) => directory.join(name),
         None => Path::new(name).to_path_buf(),
     }
 }
 
-fn read_dataset(path: &Path, name: &str) -> Result<(Dataset, String), StataError> {
+pub(crate) fn read_dataset(path: &Path, name: &str) -> Result<(Dataset, String), StataError> {
     let file = fs::File::open(path).map_err(|error| match error.kind() {
         ErrorKind::NotFound => StataError::new(601, format!("file {name} not found")),
         _ => StataError::new(603, format!("file {name} could not be opened")),
