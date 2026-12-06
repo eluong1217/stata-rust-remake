@@ -1,3 +1,4 @@
+mod binary;
 mod design;
 mod dist;
 mod error;
@@ -5,6 +6,7 @@ mod estore;
 mod fverror;
 mod fvparse;
 mod linear;
+mod ml;
 mod ols;
 mod post;
 mod regress;
@@ -12,12 +14,16 @@ mod table;
 mod tsops;
 mod wls;
 
+pub use binary::register_binary;
 pub use design::{expand, Design, DesignColumn};
-pub use dist::{f_upper_tail, t_quantile, t_two_sided_p};
+pub use dist::{
+    chi2_upper_tail, f_upper_tail, normal_cdf, normal_quantile, t_quantile, t_two_sided_p,
+};
 pub use error::EstimateError;
 pub use estore::EStore;
 pub use fverror::FvError;
 pub use fvparse::{parse_terms, Base, Factor, Kind, Term, TsKind, TsOp};
+pub use ml::{binary_ml, BinaryFit, Link};
 pub use ols::{ols, OlsFit};
 pub use post::register_postestimation;
 pub use regress::register_regress;

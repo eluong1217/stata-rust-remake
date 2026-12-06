@@ -16,6 +16,12 @@ pub enum EstimateError {
     NonIntegerFrequencyWeight,
     #[error("only one cluster")]
     TooFewClusters,
+    #[error("outcome does not vary")]
+    OutcomeDoesNotVary,
+    #[error("outcome predicts data perfectly")]
+    PerfectPrediction,
+    #[error("convergence not achieved")]
+    ConvergenceNotAchieved,
 }
 
 impl EstimateError {
@@ -28,6 +34,9 @@ impl EstimateError {
             EstimateError::NegativeWeight => 402,
             EstimateError::NonIntegerFrequencyWeight => 401,
             EstimateError::TooFewClusters => 499,
+            EstimateError::OutcomeDoesNotVary => 2000,
+            EstimateError::PerfectPrediction => 2000,
+            EstimateError::ConvergenceNotAchieved => 430,
         }
     }
 }

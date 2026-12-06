@@ -3,10 +3,10 @@ use opendo_data::{NumericValue, StorageType};
 use opendo_eval::Column;
 use opendo_lang::{Command, Context, StataError};
 
-use crate::dist::{f_upper_tail, t_quantile};
+use crate::dist::{chi2_upper_tail, f_upper_tail};
 use crate::linear::{describe, parse_equation, quadratic, solve, Combo};
-use crate::table::{estimate_line, rule, table_head, NAME_WIDTH};
-use crate::EStore;
+use crate::table::{critical_value, estimate_line, rule, table_head, NAME_WIDTH};
+use crate::{EStore, Link};
 
 pub fn register_postestimation(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Predict));
@@ -32,6 +32,30 @@ fn expression_text(command: &Command) -> String {
 
 fn df_r(store: &EStore) -> f64 {
     store.scalars.get("df_r").copied().unwrap_or(f64::NAN)
+}
+
+fn is_large_sample(store: &EStore) -> bool {
+    df_r(store).is_nan()
+}
+
+fn constraint_names(store: &EStore) -> Vec<String> {
+    if !is_large_sample(store) {
+        return store.names.clone();
+    }
+    let depvar = store.macros.get("depvar").cloned().unwrap_or_default();
+    store
+        .names
+        .iter()
+        .map(|name| format!("[{depvar}]{name}"))
+        .collect()
+}
+
+fn binary_link(store: &EStore) -> Option<Link> {
+    match store.macros.get("cmd").map(String::as_str) {
+        Some("logit") => Some(Link::Logit),
+        Some("probit") => Some(Link::Probit),
+        _ => None,
+    }
 }
 
 fn variable_values(state: &DataState, name: &str) -> Result<Vec<Option<f64>>, StataError> {
@@ -68,7 +92,7 @@ impl StataCommand<DataState> for Predict {
         4
     }
     fn syntax(&self) -> &'static str {
-        "newvar [if] [in] [, xb residuals]"
+        "newvar [if] [in] [, pr xb residuals]"
     }
     fn run(
         &self,
@@ -77,9 +101,11 @@ impl StataCommand<DataState> for Predict {
         _context: Context,
     ) -> Result<(), StataError> {
         let mut residuals = false;
+        let mut xb_only = false;
         for option in &command.options {
             match option.name.as_str() {
-                "xb" => residuals = false,
+                "xb" => xb_only = true,
+                "pr" => xb_only = false,
                 name if !name.is_empty() && "residuals".starts_with(name) => residuals = true,
                 name => return Err(StataError::new(198, format!("option {name} not allowed"))),
             }
@@ -96,6 +122,17 @@ impl StataCommand<DataState> for Predict {
             ));
         }
         let mut values = linear_prediction(state, store)?;
+        let link = binary_link(store);
+        let pr_option = command.options.iter().any(|o| o.name == "pr");
+        if (link.is_some() && residuals) || (link.is_none() && pr_option) {
+            return Err(StataError::new(198, "option not allowed"));
+        }
+        if let Some(link) = link.filter(|_| !xb_only) {
+            values
+                .iter_mut()
+                .flatten()
+                .for_each(|v| *v = link.probability(*v));
+        }
         if residuals {
             let depvar = store.macros.get("depvar").cloned().unwrap_or_default();
             let observed = variable_values(state, &depvar)?;
@@ -230,7 +267,7 @@ impl StataCommand<DataState> for Test {
         let q = rows.len() as f64;
         let f = wald(store, &rows)?;
         let df = df_r(store);
-        let p = f_upper_tail(f, q, df);
+        let shown = constraint_names(store);
         let mut lines: Vec<String> = rows
             .iter()
             .enumerate()
@@ -238,20 +275,30 @@ impl StataCommand<DataState> for Test {
                 format!(
                     "({:>2})  {} = {}",
                     i + 1,
-                    describe(row, &store.names),
+                    describe(row, &shown),
                     number_text(-row.constant)
                 )
             })
             .map(|line| format!(" {line}"))
             .collect();
         lines.push(String::new());
-        lines.push(format!("       F({:>3},{:>6}) ={:>8.2}", rows.len(), df, f));
-        lines.push(format!("            Prob > F ={:>10.4}", p));
+        let scalars = if is_large_sample(store) {
+            let chi2 = f * q;
+            let p = chi2_upper_tail(chi2, q);
+            lines.push(format!("           chi2({:>3}) ={:>8.2}", rows.len(), chi2));
+            lines.push(format!("         Prob > chi2 ={:>10.4}", p));
+            vec![("chi2", chi2), ("df", q), ("p", p)]
+        } else {
+            let p = f_upper_tail(f, q, df);
+            lines.push(format!("       F({:>3},{:>6}) ={:>8.2}", rows.len(), df, f));
+            lines.push(format!("            Prob > F ={:>10.4}", p));
+            vec![("F", f), ("df", q), ("df_r", df), ("p", p)]
+        };
         if !context.quiet {
             lines.iter().for_each(|line| state.print(line));
         }
         state.results.r.clear();
-        for (name, value) in [("F", f), ("df", q), ("df_r", df), ("p", p)] {
+        for (name, value) in scalars {
             state.results.r.set_scalar(name, Value::number(value));
         }
         Ok(())
@@ -312,20 +359,23 @@ impl StataCommand<DataState> for Lincom {
         let df = df_r(store);
         if !context.quiet {
             let depvar = store.macros.get("depvar").cloned().unwrap_or_default();
-            let crit = t_quantile(1.0 - level / 100.0, df);
+            let crit = critical_value(level, df);
+            let statistic = if is_large_sample(store) { 'z' } else { 't' };
             let label = format!("{:>NAME_WIDTH$} |", "(1)");
             let mut lines = vec![
-                format!(" ( 1)  {} = 0", describe(&combo, &store.names)),
+                format!(" ( 1)  {} = 0", describe(&combo, &constraint_names(store))),
                 String::new(),
             ];
-            lines.extend(table_head(&depvar, level));
+            lines.extend(table_head(&depvar, level, statistic));
             lines.push(estimate_line(&label, estimate, se, df, crit));
             lines.push(rule());
             lines.iter().for_each(|line| state.print(line));
         }
         state.results.r.clear();
         for (name, value) in [("estimate", estimate), ("se", se), ("df", df)] {
-            state.results.r.set_scalar(name, Value::number(value));
+            if !value.is_nan() {
+                state.results.r.set_scalar(name, Value::number(value));
+            }
         }
         Ok(())
     }

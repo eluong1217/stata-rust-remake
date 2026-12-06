@@ -1,0 +1,344 @@
+use opendo_commands::{resolve_names, selected_rows, DataState, Registry, StataCommand};
+use opendo_lang::{Command, Context, StataError};
+
+use crate::ml::{binary_ml, BinaryFit, Link};
+use crate::regress::{estimate_error, numeric_column, sample};
+use crate::table::{critical_value, estimate_line, fit_g9, rule, table_head, NAME_WIDTH};
+use crate::{EStore, Vce};
+
+pub fn register_binary(registry: &mut Registry<DataState>) {
+    registry.register(Box::new(Binary(Link::Logit)));
+    registry.register(Box::new(Binary(Link::Probit)));
+}
+
+#[derive(Debug, PartialEq)]
+enum VceChoice {
+    Oim,
+    Robust,
+    Cluster(String),
+}
+
+struct Options {
+    constant: bool,
+    level: f64,
+    vce: VceChoice,
+}
+
+fn bad_option(name: &str) -> StataError {
+    StataError::new(198, format!("option {name} not allowed"))
+}
+
+fn parse_vce(argument: &str) -> Result<VceChoice, StataError> {
+    let words: Vec<&str> = argument.split_whitespace().collect();
+    match words.as_slice() {
+        ["oim"] => Ok(VceChoice::Oim),
+        [word] if "robust".starts_with(word) => Ok(VceChoice::Robust),
+        [word, var] if word.len() >= 2 && "cluster".starts_with(word) => {
+            Ok(VceChoice::Cluster((*var).to_string()))
+        }
+        _ => Err(StataError::new(
+            198,
+            format!("vcetype '{argument}' not allowed"),
+        )),
+    }
+}
+
+fn parse_options(command: &Command) -> Result<Options, StataError> {
+    let mut options = Options {
+        constant: true,
+        level: 95.0,
+        vce: VceChoice::Oim,
+    };
+    for option in &command.options {
+        let name = option.name.as_str();
+        let argument = option.argument.as_deref().unwrap_or("").trim();
+        if name.len() >= 6 && "noconstant".starts_with(name) {
+            options.constant = false;
+        } else if name.len() >= 3 && "level".starts_with(name) {
+            options.level = argument
+                .parse::<f64>()
+                .ok()
+                .filter(|level| (10.0..=99.99).contains(level))
+                .ok_or_else(|| StataError::new(198, "level() must be between 10 and 99.99"))?;
+        } else if name == "vce" {
+            options.vce = parse_vce(argument)?;
+        } else if !name.is_empty() && "robust".starts_with(name) {
+            options.vce = VceChoice::Robust;
+        } else if name.len() >= 2 && "cluster".starts_with(name) && !argument.is_empty() {
+            options.vce = VceChoice::Cluster(argument.to_string());
+        } else {
+            return Err(bad_option(name));
+        }
+    }
+    Ok(options)
+}
+
+fn cluster_ids(values: &[f64]) -> Vec<i64> {
+    let mut unique: Vec<f64> = values.to_vec();
+    unique.sort_by(f64::total_cmp);
+    unique.dedup();
+    values
+        .iter()
+        .map(|v| unique.partition_point(|u| u < v) as i64)
+        .collect()
+}
+
+fn ll_text(ll: f64) -> String {
+    if ll < 0.0 {
+        format!("-{}", fit_g9(-ll))
+    } else {
+        fit_g9(ll)
+    }
+}
+
+fn likelihood_word(robust: bool) -> &'static str {
+    if robust {
+        "pseudolikelihood"
+    } else {
+        "likelihood"
+    }
+}
+
+fn title(link: Link) -> &'static str {
+    match link {
+        Link::Logit => "Logistic regression",
+        Link::Probit => "Probit regression",
+    }
+}
+
+fn iteration_log(fit: &BinaryFit, robust: bool) -> Vec<String> {
+    fit.log
+        .iter()
+        .enumerate()
+        .map(|(i, ll)| {
+            format!(
+                "{:<15}log {} = {:>10}",
+                format!("Iteration {i}:"),
+                likelihood_word(robust),
+                ll_text(*ll)
+            )
+        })
+        .collect()
+}
+
+fn header(fit: &BinaryFit, link: Link, robust: bool) -> Vec<String> {
+    let chi2_label = if robust { "Wald" } else { "LR" };
+    let left = [
+        title(link).to_string(),
+        String::new(),
+        String::new(),
+        format!("Log {} = {}", likelihood_word(robust), ll_text(fit.ll)),
+    ];
+    let right = [
+        format!("{:<16}={:>11}", "Number of obs", fit.n),
+        format!(
+            "{:<16}={:>11.2}",
+            format!("{chi2_label} chi2({})", fit.df_m),
+            fit.chi2
+        ),
+        format!("{:<16}={:>11.4}", "Prob > chi2", fit.chi2_p),
+        format!("{:<16}={:>11.4}", "Pseudo R2", fit.r2_p),
+    ];
+    left.iter()
+        .zip(right)
+        .map(|(left, right)| format!("{left:<50}{right}"))
+        .collect()
+}
+
+fn coefficient_lines(
+    fit: &BinaryFit,
+    depvar: &str,
+    names: &[String],
+    options: &Options,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    if let (VceChoice::Cluster(var), Some(g)) = (&options.vce, fit.n_clust) {
+        out.push(format!(
+            "{:>78}",
+            format!("(Std. Err. adjusted for {g} clusters in {var})")
+        ));
+    }
+    let mut head = table_head(depvar, options.level, 'z');
+    if options.vce != VceChoice::Oim {
+        head.insert(1, format!("{:>NAME_WIDTH$} |               Robust", ""));
+    }
+    out.extend(head);
+    let crit = critical_value(options.level, f64::NAN);
+    for (i, name) in names.iter().enumerate() {
+        let label = format!("{name:>NAME_WIDTH$} |");
+        if fit.omitted[i] {
+            out.push(format!("{label}{:>11}{:>12}", "0", "(omitted)"));
+        } else {
+            let se = fit.v[i][i].sqrt();
+            out.push(estimate_line(&label, fit.b[i], se, f64::NAN, crit));
+        }
+    }
+    out.push(rule());
+    out
+}
+
+fn estimates(
+    fit: &BinaryFit,
+    link: Link,
+    depvar: &str,
+    names: Vec<String>,
+    options: &Options,
+) -> EStore {
+    let mut scalars: std::collections::BTreeMap<String, f64> = [
+        ("N", fit.n as f64),
+        ("ll", fit.ll),
+        ("ll_0", fit.ll_0),
+        ("df_m", fit.df_m as f64),
+        ("chi2", fit.chi2),
+        ("p", fit.chi2_p),
+        ("r2_p", fit.r2_p),
+        ("k", names.len() as f64),
+        ("ic", (fit.log.len() - 1) as f64),
+        ("converged", 1.0),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect();
+    if let Some(g) = fit.n_clust {
+        scalars.insert("N_clust".to_string(), g as f64);
+    }
+    let (cmd, predict) = match link {
+        Link::Logit => ("logit", "logit_p"),
+        Link::Probit => ("probit", "probit_p"),
+    };
+    let vce = match &options.vce {
+        VceChoice::Oim => "oim",
+        VceChoice::Robust => "robust",
+        VceChoice::Cluster(_) => "cluster",
+    };
+    let chi2type = if options.vce == VceChoice::Oim {
+        "LR"
+    } else {
+        "Wald"
+    };
+    let mut macros: std::collections::BTreeMap<String, String> = [
+        ("cmd", cmd),
+        ("depvar", depvar),
+        ("vce", vce),
+        ("chi2type", chi2type),
+        ("predict", predict),
+        ("title", title(link)),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .collect();
+    if let VceChoice::Cluster(var) = &options.vce {
+        macros.insert("clustvar".to_string(), var.clone());
+    }
+    EStore {
+        scalars,
+        macros,
+        b: fit.b.clone(),
+        v: fit.v.clone(),
+        names,
+    }
+}
+
+struct Binary(Link);
+
+impl StataCommand<DataState> for Binary {
+    fn name(&self) -> &'static str {
+        match self.0 {
+            Link::Logit => "logit",
+            Link::Probit => "probit",
+        }
+    }
+    fn min_abbrev(&self) -> usize {
+        self.name().len()
+    }
+    fn syntax(&self) -> &'static str {
+        "depvar [indepvars] [if] [in] [, noconstant level(#) vce(oim|robust|cluster clustvar)]"
+    }
+    fn run(
+        &self,
+        command: &Command,
+        state: &mut DataState,
+        context: Context,
+    ) -> Result<(), StataError> {
+        if command.weight.is_some() {
+            return Err(StataError::new(101, "weights not allowed"));
+        }
+        let options = parse_options(command)?;
+        if command.arguments.trim().is_empty() {
+            return Err(StataError::new(100, "varlist required"));
+        }
+        let names = resolve_names(&command.arguments, &state.data)?;
+        let mut columns = names
+            .iter()
+            .map(|name| numeric_column(&state.data, name))
+            .collect::<Result<Vec<_>, _>>()?;
+        if let VceChoice::Cluster(var) = &options.vce {
+            let cluster_name = resolve_names(var, &state.data)?;
+            let [cluster_name] = cluster_name.as_slice() else {
+                return Err(StataError::new(198, "too many variables specified"));
+            };
+            columns.push(numeric_column(&state.data, cluster_name)?);
+        }
+        let selected = selected_rows(command, &state.data)?;
+        let (y, mut x) = sample(&columns, &selected);
+        let ids = match options.vce {
+            VceChoice::Cluster(_) => x.pop().map(|values| cluster_ids(&values)),
+            _ => None,
+        };
+        let vce = match (&options.vce, &ids) {
+            (VceChoice::Cluster(_), Some(ids)) => Vce::Cluster(ids),
+            (VceChoice::Robust, _) => Vce::Robust,
+            _ => Vce::Ols,
+        };
+        let fit = binary_ml(&y, &x, options.constant, self.0, vce).map_err(estimate_error)?;
+        let mut coefficient_names = names[1..].to_vec();
+        if options.constant {
+            coefficient_names.push("_cons".to_string());
+        }
+        if !context.quiet {
+            let robust = options.vce != VceChoice::Oim;
+            for (name, omitted) in coefficient_names.iter().zip(&fit.omitted) {
+                if *omitted {
+                    state.print(&format!("note: {name} omitted because of collinearity"));
+                }
+            }
+            let mut lines = iteration_log(&fit, robust);
+            lines.push(String::new());
+            lines.extend(header(&fit, self.0, robust));
+            lines.push(String::new());
+            lines.extend(coefficient_lines(
+                &fit,
+                &names[0],
+                &coefficient_names,
+                &options,
+            ));
+            lines.iter().for_each(|line| state.print(line));
+        }
+        let store = estimates(&fit, self.0, &names[0], coefficient_names, &options);
+        state.estimates = Some(Box::new(store));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cluster_ids_rank_distinct_values() {
+        assert_eq!(cluster_ids(&[3.0, 1.0, 3.0, 2.5]), vec![2, 0, 2, 1]);
+    }
+
+    #[test]
+    fn ll_text_keeps_nine_digits_after_sign() {
+        assert_eq!(ll_text(-27.175156), "-27.175156");
+        assert_eq!(ll_text(-45.03321), "-45.03321");
+    }
+
+    #[test]
+    fn vce_parsing() {
+        assert_eq!(parse_vce("robust"), Ok(VceChoice::Robust));
+        assert_eq!(parse_vce("cl id"), Ok(VceChoice::Cluster("id".into())));
+        assert!(parse_vce("bootstrap").is_err());
+    }
+}

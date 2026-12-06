@@ -95,7 +95,7 @@ fn normalize_to_count(w: &mut [f64]) {
     w.iter_mut().for_each(|v| *v *= scale);
 }
 
-fn add_outer(m: &mut [Vec<f64>], row: &[f64], scale: f64) {
+pub(crate) fn add_outer(m: &mut [Vec<f64>], row: &[f64], scale: f64) {
     for (i, a) in row.iter().enumerate() {
         for (j, b) in row.iter().enumerate() {
             m[i][j] += scale * a * b;
@@ -152,13 +152,13 @@ fn cluster_scores(rows: &[Vec<f64>], resid: &[f64], w: &[f64], ids: &[i64]) -> V
     sums.into_values().collect()
 }
 
-fn sandwich(inverse: &[Vec<f64>], meat: &[Vec<f64>], scale: f64) -> Vec<Vec<f64>> {
+pub(crate) fn sandwich(inverse: &[Vec<f64>], meat: &[Vec<f64>], scale: f64) -> Vec<Vec<f64>> {
     let mut v = matmul(&matmul(inverse, meat), inverse);
     v.iter_mut().flatten().for_each(|x| *x *= scale);
     v
 }
 
-fn wald_f(slopes: &[f64], v: &[Vec<f64>]) -> f64 {
+pub(crate) fn wald_f(slopes: &[f64], v: &[Vec<f64>]) -> f64 {
     let df_m = slopes.len();
     if df_m == 0 {
         return f64::NAN;
