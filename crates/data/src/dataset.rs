@@ -366,7 +366,7 @@ fn missing_column(storage_type: StorageType, n_obs: usize) -> ArrayRef {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use arrow_array::{Float64Array, Int16Array, Int8Array};
+    use arrow_array::{Float64Array, Int16Array, Int32Array, Int8Array};
 
     fn bytes(values: &[i8]) -> ArrayRef {
         Arc::new(Int8Array::from(values.to_vec()))
@@ -496,7 +496,7 @@ mod tests {
     }
 
     #[test]
-    fn replace_column_changes_type_and_default_format() {
+    fn replace_column_changes_type_and_keeps_format() {
         let mut ds = sample();
         ds.replace_column(
             "id",
@@ -505,7 +505,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ds.storage_type("id").unwrap(), StorageType::Int);
-        assert_eq!(ds.variable("id").unwrap().format(), "%8.0g");
+        ds.variable_mut("id").unwrap().set_format("%5.0f");
+        ds.replace_column(
+            "id",
+            StorageType::Long,
+            Arc::new(Int32Array::from(vec![1, 2, 3])),
+        )
+        .unwrap();
+        assert_eq!(ds.variable("id").unwrap().format(), "%5.0f");
         let wrong = ds.replace_column("id", StorageType::Int, bytes(&[1, 2, 3]));
         assert!(matches!(wrong, Err(DataError::TypeMismatch { .. })));
     }

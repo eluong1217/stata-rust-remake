@@ -64,7 +64,7 @@ impl StorageType {
             StorageType::Long => "%12.0g".to_string(),
             StorageType::Float => "%9.0g".to_string(),
             StorageType::Double => "%10.0g".to_string(),
-            StorageType::Str(len) => format!("%{len}s"),
+            StorageType::Str(len) => format!("%{}s", len.max(9)),
             StorageType::StrL => "%9s".to_string(),
         }
     }

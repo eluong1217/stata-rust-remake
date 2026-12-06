@@ -36,6 +36,9 @@ impl Column {
             Column::Numeric(values) => PROMOTION_ORDER
                 .iter()
                 .skip_while(|candidate| **candidate != current)
+                .filter(|candidate| {
+                    !(current == StorageType::Long && **candidate == StorageType::Float)
+                })
                 .copied()
                 .find(|candidate| values.iter().all(|value| fit(*value, *candidate) == *value))
                 .unwrap_or(current),

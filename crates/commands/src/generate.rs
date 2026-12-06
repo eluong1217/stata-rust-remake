@@ -104,7 +104,7 @@ impl StataCommand<DataState> for Generate {
         }
         let missing = match &column {
             Column::Numeric(values) => values.iter().filter(|value| value.is_missing()).count(),
-            Column::Text(_) => 0,
+            Column::Text(values) => values.iter().filter(|value| value.is_empty()).count(),
         };
         let array = column.into_array(storage).map_err(eval_error)?;
         state
@@ -177,6 +177,9 @@ impl StataCommand<DataState> for Replace {
             merged.storage_to_hold(current)
         };
         let array = merged.into_array(storage).map_err(eval_error)?;
+        if storage != current && !context.quiet {
+            state.print(&format!("{name} was {current} now {storage}"));
+        }
         state
             .data
             .replace_column(&name, storage, array)
@@ -199,15 +202,10 @@ fn single_variable(command: &Command, state: &DataState) -> Result<String, Stata
 struct Changes {
     total: usize,
     to_missing: usize,
-    text: bool,
 }
 
 impl Changes {
     fn message(&self) -> String {
-        if self.text {
-            let count = plural(self.total, "change", "changes");
-            return format!("({count} made)");
-        }
         let count = plural(self.total, "real change", "real changes");
         if self.to_missing > 0 {
             format!("({count} made, {} to missing)", self.to_missing)
@@ -233,7 +231,6 @@ fn count_changes(selected: &[bool], new: &Column, old: &Column) -> Result<Change
                     .iter()
                     .filter(|(new, old)| new.is_missing() && !old.is_missing())
                     .count(),
-                text: false,
             })
         }
         (Column::Text(new), Column::Text(old)) => Ok(Changes {
@@ -244,7 +241,6 @@ fn count_changes(selected: &[bool], new: &Column, old: &Column) -> Result<Change
                 .filter(|((new, old), &chosen)| chosen && new != old)
                 .count(),
             to_missing: 0,
-            text: true,
         }),
         _ => Err(type_mismatch()),
     }

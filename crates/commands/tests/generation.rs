@@ -101,7 +101,10 @@ fn generate_leaves_unselected_rows_missing_and_reports() -> TestResult {
     ok(&mut state, "gen str2 s = name in 2/3")?;
     assert_eq!(numbers(&state, "x")?, [Some(3.0), None, Some(2.0), None]);
     assert_eq!(texts(&state, "s")?, ["", "a", "b", ""]);
-    assert_eq!(state.output, "(2 missing values generated)\n");
+    assert_eq!(
+        state.output,
+        "(2 missing values generated)\n(2 missing values generated)\n"
+    );
     ok(&mut state, "gen w = 1 if id == 3")?;
     assert!(state.output.ends_with("(3 missing values generated)\n"));
     ok(&mut state, "gen v = 1 if id > 0 & id < 3 & price < 1")?;
@@ -149,7 +152,7 @@ fn replace_updates_selected_rows_and_counts_changes() -> TestResult {
         .output
         .ends_with("(1 real change made, 1 to missing)\n"));
     ok(&mut state, "rep name = \"z\" in 1")?;
-    assert!(state.output.ends_with("(1 change made)\n"));
+    assert!(state.output.ends_with("(1 real change made)\n"));
     assert_eq!(texts(&state, "name")?, ["z", "a", "b", "d"]);
     Ok(())
 }
@@ -162,12 +165,17 @@ fn replace_promotes_storage_unless_told_not_to() -> TestResult {
     ok(&mut state, "replace id = 100000 in 1")?;
     assert_eq!(storage(&state, "id")?, StorageType::Long);
     ok(&mut state, "replace id = 1.5 in 1")?;
-    assert_eq!(storage(&state, "id")?, StorageType::Float);
+    assert_eq!(storage(&state, "id")?, StorageType::Double);
+    assert!(state.output.contains("id was long now double\n"));
+    let mut small = sample()?;
+    ok(&mut small, "replace id = 1.5 in 1")?;
+    assert_eq!(storage(&small, "id")?, StorageType::Float);
     ok(&mut state, "replace name = \"abcdef\" in 1")?;
     assert_eq!(storage(&state, "name")?, StorageType::Str(6));
     assert_eq!(texts(&state, "name")?[0], "abcdef");
     let mut small = sample()?;
     ok(&mut small, "replace id = 1000 in 1, nopromote")?;
+    assert!(!small.output.contains("was"));
     assert_eq!(storage(&small, "id")?, StorageType::Byte);
     assert_eq!(numbers(&small, "id")?[0], None);
     Ok(())
@@ -227,6 +235,7 @@ fn gsort_handles_directions_and_missing() -> TestResult {
     );
     ok(&mut state, "gsort id -name")?;
     assert_eq!(texts(&state, "name")?, ["d", "a", "b", "c"]);
+    assert_eq!(state.data.sorted_by(), ["id"]);
     ok(&mut state, "gsort +name")?;
     assert_eq!(texts(&state, "name")?, ["a", "b", "c", "d"]);
     assert_eq!(rc(&mut state, "gsort"), Some(100));

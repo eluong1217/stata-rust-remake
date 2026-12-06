@@ -89,6 +89,12 @@ impl StataCommand<DataState> for Gsort {
             .collect();
         let missing_first = command.options.iter().any(|o| o.name == "mfirst");
         let order = gsort_order(&state.data, &specs, missing_first).map_err(data_error)?;
-        state.data.permute_rows(&order).map_err(data_error)
+        state.data.permute_rows(&order).map_err(data_error)?;
+        let leading: Vec<&str> = specs
+            .iter()
+            .take_while(|spec| !spec.descending)
+            .map(|spec| spec.name)
+            .collect();
+        state.data.set_sorted_by(&leading).map_err(data_error)
     }
 }

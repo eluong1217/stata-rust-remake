@@ -63,9 +63,6 @@ impl Variable {
     }
 
     pub(crate) fn set_storage_type(&mut self, storage_type: StorageType) {
-        if self.format == self.storage_type.default_format() {
-            self.format = storage_type.default_format();
-        }
         self.storage_type = storage_type;
     }
 
