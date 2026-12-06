@@ -517,6 +517,13 @@ version = "0.1.0"
 [[package]]
 name = "opendo-eval"
 version = "0.1.0"
+dependencies = [
+ "arrow-array",
+ "opendo-data",
+ "opendo-dta",
+ "opendo-lang",
+ "thiserror",
+]
 
 [[package]]
 name = "opendo-gui"
