@@ -4,7 +4,8 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
 use opendo_commands::{
-    register_generation, register_io, register_sorting, register_structural, DataState, Registry,
+    register_describe, register_generation, register_io, register_sorting, register_structural,
+    DataState, Registry,
 };
 use opendo_data::{dataset_from_dta, Dataset};
 use opendo_dta::read_dta;
@@ -13,11 +14,11 @@ use opendo_lang::Context;
 type TestResult = Result<(), Box<dyn Error>>;
 
 const PLACEHOLDER: &str = "NEEDS_STATA_OUTPUT";
-const RUNNABLE: [&str; 13] = [
+const RUNNABLE: [&str; 15] = [
     "count", "generate", "gen", "replace", "drop", "keep", "rename", "order", "sort", "gsort",
-    "clear", "use", "save",
+    "clear", "use", "save", "describe", "list",
 ];
-const NOT_YET: [&str; 5] = ["input", "save", "describe", "list", "end"];
+const NOT_YET: [&str; 3] = ["input", "save", "end"];
 
 fn case_dir(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -31,6 +32,7 @@ fn registry() -> Registry<DataState> {
     register_generation(&mut registry);
     register_sorting(&mut registry);
     register_io(&mut registry);
+    register_describe(&mut registry);
     registry
 }
 
@@ -96,8 +98,11 @@ fn replay(name: &str) -> TestResult {
                 ..Context::default()
             };
             let result = registry.execute(command, &mut state, context);
-            let mut printed: Vec<String> =
-                state.output[before..].lines().map(str::to_string).collect();
+            let mut printed: Vec<String> = state.output[before..]
+                .lines()
+                .filter(|line| !line.trim().is_empty())
+                .map(|line| line.trim_end().to_string())
+                .collect();
             match (result, noisily) {
                 (Err(e), Some(_)) => {
                     printed.push(e.message);

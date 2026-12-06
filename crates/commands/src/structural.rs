@@ -60,6 +60,8 @@ impl StataCommand<DataState> for Clear {
         }
         state.data = Dataset::new();
         state.changed = false;
+        state.source = None;
+        state.timestamp.clear();
         Ok(())
     }
 }

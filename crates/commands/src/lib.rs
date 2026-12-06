@@ -1,3 +1,5 @@
+mod describe;
+mod display;
 mod generate;
 mod io;
 mod select;
@@ -5,6 +7,7 @@ mod sorting;
 mod state;
 mod structural;
 
+pub use describe::register_describe;
 pub use generate::register_generation;
 pub use io::register_io;
 pub use sorting::register_sorting;

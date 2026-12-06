@@ -24,9 +24,9 @@ replace id = 1.5 in 3
 replace name = "abcdefgh" in 1
 sort price
 describe
-gsort -price
+gsort -price id
 list
-gsort -price, mfirst
+gsort -price id, mfirst
 list
 gsort id -name
 list

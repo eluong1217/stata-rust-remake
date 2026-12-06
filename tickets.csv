@@ -32,7 +32,7 @@ T050,5 Commands,Command registry,commands,"Trait for commands: name, minimum abb
 T051a,5 Commands,Data management: session state and structural commands,commands,"Command session state holding the dataset; clear, count, drop, keep, rename, order with varlists and if/in.",Corpus cases pass for each command,T050;T045;T023,M,Sonnet 5.5,done
 T051b,5 Commands,"Data management: generate, replace, sort, gsort",commands,generate and replace via the evaluator with type options; sort and gsort via sort_order.,Corpus cases pass for each command,T051a,M,Sonnet 5.5,done
 T051c,5 Commands,Data management: use and save,commands,"use and save through the DTA bridge with replace, clear, if/in options and Stata r() codes.",Corpus cases pass for each command,T051a,M,Sonnet 5.5,done
-T051d,5 Commands,Data management: describe and list,commands,describe and list with Stata-exact output formatting.,Corpus cases pass for each command,T051b;T051c,M,Sonnet 5.5,todo
+T051d,5 Commands,Data management: describe and list,commands,describe and list with Stata-exact output formatting.,Corpus cases pass for each command,T051b;T051c,M,Sonnet 5.5,done
 T052,5 Commands,Labels and formats,commands,"label variable/define/values/list, notes, format.",Corpus cases pass; saved .dta keeps labels,T051d,M,Sonnet 5.5,todo
 T053,5 Commands,egen core,commands,"egen mean, sum, total, count, max, min, sd, group, tag, rowmean, rowtotal, with by().",Results match Stata on corpus,T051d,M,Sonnet 5.5,todo
 T054,5 Commands,merge and append,commands,"merge 1:1, m:1, 1:m with _merge, keep(), assert(), gen(), keepusing(); append.",Results and _merge tables match Stata,T051d,L,Opus 5.5,todo

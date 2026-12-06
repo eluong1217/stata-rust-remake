@@ -8,6 +8,8 @@ pub struct DataState {
     pub output: String,
     pub changed: bool,
     pub directory: Option<PathBuf>,
+    pub source: Option<String>,
+    pub timestamp: String,
 }
 
 impl DataState {

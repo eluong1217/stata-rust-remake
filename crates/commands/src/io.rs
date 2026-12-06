@@ -37,7 +37,7 @@ fn resolve(state: &DataState, name: &str) -> PathBuf {
     }
 }
 
-fn read_dataset(path: &Path, name: &str) -> Result<Dataset, StataError> {
+fn read_dataset(path: &Path, name: &str) -> Result<(Dataset, String), StataError> {
     let file = fs::File::open(path).map_err(|error| match error.kind() {
         ErrorKind::NotFound => StataError::new(601, format!("file {name} not found")),
         _ => StataError::new(603, format!("file {name} could not be opened")),
@@ -46,7 +46,8 @@ fn read_dataset(path: &Path, name: &str) -> Result<Dataset, StataError> {
         StataError::new(610, format!("file {name} not Stata format: {error}"))
     };
     let dta = read_dta(&mut BufReader::new(file)).map_err(|error| not_stata(&error))?;
-    dataset_from_dta(&dta).map_err(|error| not_stata(&error))
+    let data = dataset_from_dta(&dta).map_err(|error| not_stata(&error))?;
+    Ok((data, dta.timestamp))
 }
 
 fn options_text(command: &Command) -> &str {
@@ -135,7 +136,7 @@ impl StataCommand<DataState> for Use {
         if state.changed && !clear {
             return Err(StataError::new(4, "no; data in memory would be lost"));
         }
-        let mut data = read_dataset(&resolve(state, &name), &name)?;
+        let (mut data, timestamp) = read_dataset(&resolve(state, &name), &name)?;
         if !tail.is_empty() {
             narrow(&mut data, tail)?;
         }
@@ -148,6 +149,8 @@ impl StataCommand<DataState> for Use {
         }
         state.data = data;
         state.changed = false;
+        state.source = Some(name);
+        state.timestamp = timestamp;
         Ok(())
     }
 }
@@ -186,6 +189,8 @@ impl StataCommand<DataState> for Save {
         fs::write(&path, bytes)
             .map_err(|_| StataError::new(603, format!("file {name} could not be opened")))?;
         state.changed = false;
+        state.source = Some(name.clone());
+        state.timestamp.clear();
         if !context.quiet {
             state.print(&format!("file {name} saved"));
         }
