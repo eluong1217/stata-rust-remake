@@ -75,6 +75,16 @@ pub enum ParseErrorKind {
 }
 
 pub fn parse_command(text: &str, line: usize) -> Result<Command, ParseError> {
+    if let Some(rest) = text.trim_start().strip_prefix("syntax") {
+        if rest.is_empty() || rest.starts_with(char::is_whitespace) {
+            return Ok(Command {
+                name: "syntax".to_string(),
+                arguments: rest.trim().to_string(),
+                raw: text.to_string(),
+                ..Command::default()
+            });
+        }
+    }
     let chars: Vec<char> = text.chars().collect();
     let to_error = |(index, kind): (usize, ParseErrorKind)| ParseError {
         line,
