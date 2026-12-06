@@ -3,6 +3,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use toml::Table;
+
 const LAYERS: [&[&str]; 8] = [
     &["opendo-dta"],
     &["opendo-data"],
@@ -32,101 +34,29 @@ impl fmt::Display for Violation {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum LayerError {
+    #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
-    MissingPackageName(PathBuf),
-}
-
-impl fmt::Display for LayerError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            LayerError::Io { path, source } => write!(f, "{}: {source}", path.display()),
-            LayerError::MissingPackageName(path) => {
-                write!(f, "{}: missing package name", path.display())
-            }
-        }
-    }
-}
-
-impl std::error::Error for LayerError {}
-
-enum Line<'a> {
-    Header {
-        table: &'a str,
-        subkey: Option<&'a str>,
-    },
-    Entry {
-        key: &'a str,
-        value: &'a str,
-    },
-    Other,
+    #[error("{}: {message}", path.display())]
+    Manifest { path: PathBuf, message: String },
 }
 
 pub fn layer_of(package: &str) -> Option<usize> {
     LAYERS.iter().position(|names| names.contains(&package))
 }
 
-fn classify(raw: &str) -> Line<'_> {
-    let line = raw.split('#').next().unwrap_or("").trim();
-    if let Some(inner) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-        if inner.starts_with('[') {
-            return Line::Header {
-                table: "",
-                subkey: None,
-            };
-        }
-        return match inner.split_once('.') {
-            Some((table, rest)) => Line::Header {
-                table: table.trim(),
-                subkey: Some(rest.trim().trim_matches('"')),
-            },
-            None => Line::Header {
-                table: inner.trim(),
-                subkey: None,
-            },
-        };
-    }
-    match line.split_once('=') {
-        Some((key, value)) => Line::Entry {
-            key: key.trim().trim_matches('"'),
-            value: value.trim(),
-        },
-        None => Line::Other,
-    }
+pub fn package_name(manifest: &Table) -> Option<String> {
+    let name = manifest.get("package")?.get("name")?.as_str()?;
+    Some(name.to_string())
 }
 
-pub fn package_name(manifest: &str) -> Option<String> {
-    let mut in_package = false;
-    for raw in manifest.lines() {
-        match classify(raw) {
-            Line::Header { table, subkey } => in_package = table == "package" && subkey.is_none(),
-            Line::Entry { key: "name", value } if in_package => {
-                return Some(value.trim_matches('"').to_string());
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
-pub fn dependency_names(manifest: &str) -> Vec<String> {
-    let mut names = Vec::new();
-    let mut active = false;
-    for raw in manifest.lines() {
-        match classify(raw) {
-            Line::Header { table, subkey } => {
-                active = DEPENDENCY_TABLES.contains(&table);
-                if let (true, Some(name)) = (active, subkey) {
-                    names.push(name.to_string());
-                    active = false;
-                }
-            }
-            Line::Entry { key, .. } if active => names.push(key.to_string()),
-            _ => {}
-        }
-    }
-    names
+pub fn dependency_names(manifest: &Table) -> Vec<String> {
+    DEPENDENCY_TABLES
+        .iter()
+        .filter_map(|table| manifest.get(*table)?.as_table())
+        .flat_map(|table| table.keys().cloned())
+        .collect()
 }
 
 pub fn violations_for(package: &str, dependencies: &[String]) -> Vec<Violation> {
@@ -174,8 +104,17 @@ pub fn check_workspace(root: &Path) -> Result<Vec<Violation>, LayerError> {
             path: path.clone(),
             source,
         })?;
-        let package = package_name(&text).ok_or(LayerError::MissingPackageName(path))?;
-        violations.extend(violations_for(&package, &dependency_names(&text)));
+        let manifest: Table =
+            text.parse()
+                .map_err(|error: toml::de::Error| LayerError::Manifest {
+                    path: path.clone(),
+                    message: error.to_string(),
+                })?;
+        let package = package_name(&manifest).ok_or(LayerError::Manifest {
+            path,
+            message: "missing package name".to_string(),
+        })?;
+        violations.extend(violations_for(&package, &dependency_names(&manifest)));
     }
     Ok(violations)
 }
@@ -184,8 +123,12 @@ pub fn check_workspace(root: &Path) -> Result<Vec<Violation>, LayerError> {
 mod tests {
     use super::*;
 
-    fn manifest(name: &str, deps: &str) -> String {
+    fn manifest_text(name: &str, deps: &str) -> String {
         format!("[package]\nname = \"{name}\"\n\n{deps}\n")
+    }
+
+    fn manifest(name: &str, deps: &str) -> Table {
+        manifest_text(name, deps).parse().unwrap()
     }
 
     #[test]
@@ -244,7 +187,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("xtask-layers-{tag}-{}", std::process::id()));
         let dir = root.join(member);
         fs::create_dir_all(&dir).expect("create scratch dir");
-        fs::write(dir.join("Cargo.toml"), manifest(name, deps)).expect("write manifest");
+        fs::write(dir.join("Cargo.toml"), manifest_text(name, deps)).expect("write manifest");
         root
     }
 

@@ -6,4 +6,4 @@ license.workspace = true
 description = "opendo lang crate"
 
 [dependencies]
-thiserror = "1"
+thiserror = "2.0.21"
