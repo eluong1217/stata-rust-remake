@@ -157,6 +157,14 @@ fn panel_models_corpus_case() -> TestResult {
     let mut state = DataState::new();
     state.data = dataset_from_dta(&read_dta(&mut reader)?)?;
     run("xtset id t", &mut state)?;
+    let xtset_lines: Vec<&str> = state.output.lines().collect();
+    let want_xtset: Vec<&str> = log
+        .lines()
+        .skip_while(|l| !l.starts_with(". xtset"))
+        .skip(1)
+        .take(3)
+        .collect();
+    assert_eq!(xtset_lines, want_xtset);
     let commands = [
         "xtreg y x z, fe",
         "xtreg y x z, re",

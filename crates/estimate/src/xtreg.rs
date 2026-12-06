@@ -109,12 +109,48 @@ impl StataCommand<DataState> for Xtset {
         state
             .data
             .set_char(TIME_CHAR, names.get(1).cloned().unwrap_or_default());
-        state.print(&format!("       panel variable:  {}", names[0]));
-        if let Some(time) = names.get(1) {
-            state.print(&format!("        time variable:  {time}"));
+        match names.get(1) {
+            Some(time) => print_panel_summary(state, &names[0], time)?,
+            None => state.print(&format!("       panel variable:  {}", names[0])),
         }
         Ok(())
     }
+}
+
+fn print_panel_summary(state: &mut DataState, panel: &str, time: &str) -> Result<(), StataError> {
+    let ids = numeric_column(&state.data, panel)?;
+    let times = numeric_column(&state.data, time)?;
+    let mut cells: Vec<(f64, f64)> = ids
+        .iter()
+        .zip(&times)
+        .filter_map(|(i, t)| Some(((*i)?, (*t)?)))
+        .collect();
+    cells.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    let mut panels: Vec<Vec<f64>> = Vec::new();
+    let mut last_id = None;
+    for (id, t) in &cells {
+        if last_id != Some(*id) {
+            panels.push(Vec::new());
+            last_id = Some(*id);
+        }
+        if let Some(panel_times) = panels.last_mut() {
+            panel_times.push(*t);
+        }
+    }
+    let balanced = panels.windows(2).all(|w| w[0] == w[1]);
+    let first = cells.iter().map(|c| c.1).fold(f64::INFINITY, f64::min);
+    let last = cells.iter().map(|c| c.1).fold(f64::NEG_INFINITY, f64::max);
+    let balance = if balanced {
+        "strongly balanced"
+    } else {
+        "unbalanced"
+    };
+    state.print(&format!("       panel variable:  {panel} ({balance})"));
+    state.print(&format!(
+        "        time variable:  {time}, {first} to {last}"
+    ));
+    state.print("                delta:  1 unit");
+    Ok(())
 }
 
 fn panel_variable(state: &DataState) -> Result<String, StataError> {
@@ -305,12 +341,12 @@ fn z_table(fit: &PanelFit, depvar: &str, names: &[String], level: f64) -> Vec<St
 
 fn variance_rows(fit: &PanelFit) -> Vec<String> {
     vec![
-        format!("{:>12} |{:>11}", "sigma_u", fit_g9(fit.sigma_u)),
-        format!("{:>12} |{:>11}", "sigma_e", fit_g9(fit.sigma_e)),
+        format!("{:>12} |{:>11}", "sigma_u", fit_g(fit.sigma_u, 9)),
+        format!("{:>12} |{:>11}", "sigma_e", fit_g(fit.sigma_e, 9)),
         format!(
             "{:>12} |{:>11}   (fraction of variance due to u_i)",
             "rho",
-            fit_g9(fit.rho)
+            fit_g(fit.rho, 9)
         ),
         "-".repeat(78),
     ]
@@ -336,7 +372,7 @@ fn xtreg_output(p: &Prepared, options: &Options) -> Vec<String> {
     if options.model == Model::Fixed {
         let fit = &p.fit;
         lines.push(format!(
-            "F test that all u_i=0:     F({}, {}) = {:>8.2}            Prob > F = {:.4}",
+            "F test that all u_i=0:     F({}, {}) = {:>8.2}               Prob > F = {:.4}",
             fit.groups - 1,
             fit.df_r,
             fit.f_u,
@@ -349,14 +385,14 @@ fn xtreg_output(p: &Prepared, options: &Options) -> Vec<String> {
 fn areg_output(p: &Prepared, options: &Options) -> Vec<String> {
     let fit = &p.fit;
     let (r2, r2_a) = areg_r2(fit);
-    let right = |label: &str, value: String| row(String::new(), format!("{label:<14}={value:>10}"));
+    let right = |label: &str, value: String| format!("{:<50}{label:<16}={value:>11}", "");
     let mut lines = vec![
-        row(
-            "Linear regression, absorbing indicators".into(),
-            format!("{:<14}={:>10}", "Number of obs", fit.n),
+        format!(
+            "{:<50}{:<16}={:>11}",
+            "Linear regression, absorbing indicators", "Number of obs", fit.n
         ),
         right(
-            &format!("F({:>3},{:>6})", fit.df_m, fit.df_r),
+            &format!("F({:>4},{:>7})", fit.df_m, fit.df_r),
             format!("{:.2}", f_stat(fit)),
         ),
         right("Prob > F", format!("{:.4}", f_p(fit))),
@@ -366,8 +402,9 @@ fn areg_output(p: &Prepared, options: &Options) -> Vec<String> {
         String::new(),
     ];
     lines.extend(t_table_lines(p, options.level));
+    lines.push(format!("{}+{}", "-".repeat(13), "-".repeat(64)));
     lines.push(format!(
-        "{:>12} |   F({}, {}) = {:>10.3}{:>11.3}   ({} categories)",
+        "{:>12} |          F({}, {}) = {:>10.3}   {:.3}           ({} categories)",
         p.group_var,
         fit.groups - 1,
         fit.df_r,
@@ -375,7 +412,6 @@ fn areg_output(p: &Prepared, options: &Options) -> Vec<String> {
         u_test_p(fit),
         fit.groups
     ));
-    lines.push("-".repeat(78));
     lines
 }
 
