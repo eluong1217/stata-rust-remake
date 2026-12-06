@@ -20,7 +20,7 @@ fn trim_fraction(s: String) -> String {
     }
 }
 
-fn fit_g9(x: f64) -> String {
+pub(crate) fn fit_g9(x: f64) -> String {
     if x == 0.0 {
         return "0".to_string();
     }

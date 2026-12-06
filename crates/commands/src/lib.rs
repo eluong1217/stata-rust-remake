@@ -10,6 +10,7 @@ mod structural;
 pub use describe::register_describe;
 pub use generate::register_generation;
 pub use io::register_io;
+pub use select::{eval_error, resolve_names, selected_rows};
 pub use sorting::register_sorting;
 pub use state::DataState;
 pub use structural::register_structural;
