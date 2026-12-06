@@ -1,1 +1,42 @@
-fn main() {}
+mod layers;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+fn workspace_root() -> PathBuf {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    manifest_dir
+        .parent()
+        .map(PathBuf::from)
+        .unwrap_or(manifest_dir)
+}
+
+fn main() -> ExitCode {
+    let task = std::env::args().nth(1);
+    match task.as_deref() {
+        Some("check-layers") => run_check_layers(),
+        _ => {
+            eprintln!("usage: cargo xtask check-layers");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run_check_layers() -> ExitCode {
+    match layers::check_workspace(&workspace_root()) {
+        Ok(violations) if violations.is_empty() => {
+            println!("layering ok");
+            ExitCode::SUCCESS
+        }
+        Ok(violations) => {
+            for violation in &violations {
+                eprintln!("error: {violation}");
+            }
+            ExitCode::FAILURE
+        }
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
