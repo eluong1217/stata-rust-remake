@@ -98,7 +98,7 @@ impl StataCommand<DataState> for Predict {
         &self,
         command: &Command,
         state: &mut DataState,
-        _context: Context,
+        context: Context,
     ) -> Result<(), StataError> {
         let mut residuals = false;
         let mut xb_only = false;
@@ -140,17 +140,34 @@ impl StataCommand<DataState> for Predict {
                 *value = value.zip(y).map(|(xb, y)| y - xb);
             }
         }
+        let depvar = store.macros.get("depvar").cloned().unwrap_or_default();
         let selected = selected_rows(command, &state.data)?;
-        let column = Column::Numeric(
-            values
-                .into_iter()
-                .zip(selected)
-                .map(|(value, chosen)| match value.filter(|_| chosen) {
-                    Some(v) => NumericValue::from_f64(v),
-                    None => NumericValue::missing(opendo_data::MissingCode::SYSTEM),
-                })
-                .collect(),
-        );
+        let values: Vec<NumericValue> = values
+            .into_iter()
+            .zip(selected)
+            .map(|(value, chosen)| match value.filter(|_| chosen) {
+                Some(v) => NumericValue::from_f64(v),
+                None => NumericValue::missing(opendo_data::MissingCode::SYSTEM),
+            })
+            .collect();
+        if !context.quiet {
+            let defaulted = command.options.is_empty();
+            match link {
+                Some(_) if defaulted => state.print(&format!("(option pr assumed; Pr({depvar}))")),
+                None if defaulted => state.print("(option xb assumed; fitted values)"),
+                _ => {}
+            }
+            let missing = values.iter().filter(|v| v.is_missing()).count();
+            if missing > 0 {
+                let noun = if missing == 1 && link.is_none() {
+                    "value"
+                } else {
+                    "values"
+                };
+                state.print(&format!("({missing} missing {noun} generated)"));
+            }
+        }
+        let column = Column::Numeric(values);
         let array = column.into_array(StorageType::Float).map_err(eval_error)?;
         state
             .data

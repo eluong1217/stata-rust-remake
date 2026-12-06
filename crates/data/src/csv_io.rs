@@ -161,6 +161,8 @@ fn smallest_numeric(values: &[NumericValue]) -> StorageType {
         StorageType::Int
     } else if fits(LONG_RANGE) {
         StorageType::Long
+    } else if numbers.iter().any(|n| n.fract() != 0.0) {
+        StorageType::Float
     } else {
         StorageType::Double
     }

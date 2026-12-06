@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use arrow_array::{Array, Float64Array};
 use opendo_commands::{DataState, Registry, Value};
-use opendo_data::StorageType;
+use opendo_data::{dataset_from_dta, StorageType};
+use opendo_dta::read_dta;
 use opendo_estimate::{binary_ml, register_binary, register_postestimation, EStore, Link, Vce};
 use opendo_lang::Context;
 
@@ -149,4 +150,67 @@ fn noconstant_and_errors() -> TestResult {
     assert_eq!(code("logit y x, vce(bootstrap)", &mut state), Err(198));
     assert_eq!(code("probit y x if x > 100", &mut state), Err(2000));
     Ok(())
+}
+
+#[test]
+fn logit_probit_corpus_case() -> TestResult {
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/logit_probit");
+    let log = std::fs::read_to_string(dir.join("expected.log"))?;
+    let mut blocks: Vec<(String, Vec<String>)> = Vec::new();
+    let body = log.split_once(" 14. end").map_or("", |(_, rest)| rest);
+    for line in body.lines() {
+        if let Some(command) = line.strip_prefix(". ") {
+            blocks.push((command.to_string(), Vec::new()));
+        } else if let Some((_, block)) = blocks.last_mut() {
+            if !line.trim().is_empty() {
+                block.push(line.trim_end().to_string());
+            }
+        }
+    }
+    blocks.retain(|(command, _)| !command.trim().is_empty() && !command.starts_with("save"));
+    let input = std::fs::read(dir.join("expected.dta"))?;
+    let mut state = DataState::new();
+    state.data = dataset_from_dta(&read_dta(&mut std::io::Cursor::new(input))?)?;
+    for name in ["p", "idx", "pp"] {
+        state.data.drop_variable(name)?;
+    }
+    let mut mismatches = Vec::new();
+    for (command, want) in blocks {
+        state.output.clear();
+        run(&command, &mut state)?;
+        let got: Vec<String> = state
+            .output
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| l.trim_end().to_string())
+            .filter(|l| !is_intermediate_iteration(l))
+            .map(|l| without_lincom_estimate(&l))
+            .collect();
+        let want: Vec<String> = want
+            .into_iter()
+            .filter(|l| !is_intermediate_iteration(l))
+            .map(|l| without_lincom_estimate(&l))
+            .collect();
+        if got != want {
+            mismatches.push(format!(
+                "`{command}`\n got:\n{}\nwant:\n{}",
+                got.join("\n"),
+                want.join("\n")
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+    Ok(())
+}
+
+fn without_lincom_estimate(line: &str) -> String {
+    match line.strip_prefix("         (1) |") {
+        Some(rest) => format!("(1) |{}", rest.get(11..).unwrap_or("")),
+        None => line.to_string(),
+    }
+}
+
+fn is_intermediate_iteration(line: &str) -> bool {
+    line.starts_with("Iteration ") && !line.starts_with("Iteration 0:")
 }

@@ -61,7 +61,7 @@ fn import_delimited_infers_types_and_lowercases() -> TestResult {
     );
     assert_eq!(
         state.data.variable("price")?.storage_type(),
-        StorageType::Double
+        StorageType::Float
     );
     Ok(())
 }
@@ -138,7 +138,7 @@ fn import_excel_reads_sheet() -> TestResult {
     assert_eq!(state.data.n_obs(), 2);
     assert_eq!(
         state.data.variable("Id")?.storage_type(),
-        StorageType::Double
+        StorageType::Float
     );
     run(&mut state, "import excel using book.xlsx, clear")?;
     let names: Vec<&str> = state.data.variable_names().collect();

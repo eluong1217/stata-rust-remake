@@ -40,6 +40,10 @@ fn decimals_for(x: f64, significant: usize) -> usize {
 }
 
 pub(crate) fn fit_g(x: f64, significant: usize) -> String {
+    fit_g_within(x, significant, |s| s.len() <= 9)
+}
+
+fn fit_g_within(x: f64, significant: usize, fits: impl Fn(&str) -> bool) -> String {
     if x == 0.0 {
         return "0".to_string();
     }
@@ -52,12 +56,12 @@ pub(crate) fn fit_g(x: f64, significant: usize) -> String {
     (0..=decimals_for(x, significant))
         .rev()
         .map(|decimals| trim_fraction(drop_leading_zero(format!("{x:.decimals$}"))))
-        .find(|s| s.len() <= 9)
+        .find(|s| fits(s))
         .unwrap_or_else(|| scientific(x))
 }
 
 pub(crate) fn fit_g9(x: f64) -> String {
-    fit_g(x, 7)
+    fit_g_within(x, 7, |s| s.trim_start_matches('-').len() <= 8)
 }
 
 pub(crate) fn rule() -> String {
@@ -146,5 +150,6 @@ mod tests {
         assert_eq!(fit_g9(0.25), ".25");
         assert_eq!(fit_g9(-0.25), "-.25");
         assert_eq!(fit_g9(100.5), "100.5");
+        assert_eq!(fit_g9(0.097_270_24), ".0972702");
     }
 }

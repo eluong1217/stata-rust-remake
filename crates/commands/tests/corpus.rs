@@ -4,8 +4,8 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
 use opendo_commands::{
-    register_describe, register_generation, register_io, register_reshape, register_sorting,
-    register_statistics, register_structural, DataState, Registry,
+    register_describe, register_generation, register_io, register_porting, register_reshape,
+    register_sorting, register_statistics, register_structural, DataState, Registry,
 };
 use opendo_data::{dataset_from_dta, Dataset};
 use opendo_dta::read_dta;
@@ -14,7 +14,9 @@ use opendo_lang::Context;
 type TestResult = Result<(), Box<dyn Error>>;
 
 const PLACEHOLDER: &str = "NEEDS_STATA_OUTPUT";
-const RUNNABLE: [&str; 19] = [
+const RUNNABLE: [&str; 21] = [
+    "import",
+    "export",
     "count",
     "generate",
     "gen",
@@ -52,11 +54,13 @@ fn registry() -> Registry<DataState> {
     register_describe(&mut registry);
     register_reshape(&mut registry);
     register_statistics(&mut registry);
+    register_porting(&mut registry);
     registry
 }
 
 fn scratch_copy(dir: &Path, name: &str) -> Result<PathBuf, Box<dyn Error>> {
-    let scratch = std::env::temp_dir().join(format!("opendo-corpus-{name}"));
+    let scratch = std::env::temp_dir().join(format!("opendo-corpus-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
     fs::create_dir_all(&scratch)?;
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
@@ -191,4 +195,9 @@ fn reshape_long_wide_matches_stata() -> TestResult {
 #[test]
 fn descriptive_stats_matches_stata() -> TestResult {
     replay("descriptive_stats")
+}
+
+#[test]
+fn import_export_delimited_matches_stata() -> TestResult {
+    replay("import_export_delimited")
 }

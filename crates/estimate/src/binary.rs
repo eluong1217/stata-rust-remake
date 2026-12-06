@@ -121,24 +121,36 @@ fn iteration_log(fit: &BinaryFit, robust: bool) -> Vec<String> {
         .collect()
 }
 
-fn header(fit: &BinaryFit, link: Link, robust: bool) -> Vec<String> {
-    let chi2_label = if robust { "Wald" } else { "LR" };
-    let left = [
+fn chi2_type(options: &Options) -> &'static str {
+    if options.vce == VceChoice::Oim && options.constant {
+        "LR"
+    } else {
+        "Wald"
+    }
+}
+
+fn header(fit: &BinaryFit, link: Link, options: &Options) -> Vec<String> {
+    let robust = options.vce != VceChoice::Oim;
+    let mut left = vec![
         title(link).to_string(),
         String::new(),
         String::new(),
         format!("Log {} = {}", likelihood_word(robust), ll_text(fit.ll)),
     ];
-    let right = [
+    let mut right = vec![
         format!("{:<16}={:>11}", "Number of obs", fit.n),
         format!(
             "{:<16}={:>11.2}",
-            format!("{chi2_label} chi2({})", fit.df_m),
+            format!("{} chi2({})", chi2_type(options), fit.df_m),
             fit.chi2
         ),
         format!("{:<16}={:>11.4}", "Prob > chi2", fit.chi2_p),
         format!("{:<16}={:>11.4}", "Pseudo R2", fit.r2_p),
     ];
+    if !options.constant {
+        left.remove(1);
+        right.pop();
+    }
     left.iter()
         .zip(right)
         .map(|(left, right)| format!("{left:<50}{right}"))
@@ -211,11 +223,7 @@ fn estimates(
         VceChoice::Robust => "robust",
         VceChoice::Cluster(_) => "cluster",
     };
-    let chi2type = if options.vce == VceChoice::Oim {
-        "LR"
-    } else {
-        "Wald"
-    };
+    let chi2type = chi2_type(options);
     let mut macros: std::collections::BTreeMap<String, String> = [
         ("cmd", cmd),
         ("depvar", depvar),
@@ -304,7 +312,7 @@ impl StataCommand<DataState> for Binary {
             }
             let mut lines = iteration_log(&fit, robust);
             lines.push(String::new());
-            lines.extend(header(&fit, self.0, robust));
+            lines.extend(header(&fit, self.0, &options));
             lines.push(String::new());
             lines.extend(coefficient_lines(
                 &fit,

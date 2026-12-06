@@ -42,6 +42,8 @@ struct Spec {
     using: Option<bool>,
     options: Vec<Opt>,
     rest: bool,
+    min_vars: usize,
+    max_vars: Option<usize>,
 }
 
 fn bad(message: &str) -> StataError {
@@ -143,7 +145,10 @@ fn parse_spec(text: &str) -> Result<Spec, StataError> {
                 "using" | "using/" => spec.using = Some(required),
                 name if name.ends_with("weight") => {}
                 _ => match positional {
-                    Some(kind) => spec.positional = Some((kind, required)),
+                    Some(kind) => {
+                        spec.positional = Some((kind, required));
+                        (spec.min_vars, spec.max_vars) = count_bounds(word);
+                    }
                     None => return Err(bad(&format!("syntax spec: unknown item {name}"))),
                 },
             }
@@ -162,6 +167,15 @@ fn parse_spec(text: &str) -> Result<Spec, StataError> {
         }
     }
     Ok(spec)
+}
+
+fn count_bounds(word: &str) -> (usize, Option<usize>) {
+    let bound = |key: &str| {
+        word.split(|c: char| c.is_whitespace() || c == '(' || c == ')')
+            .find_map(|part| part.strip_prefix(key))
+            .and_then(|n| n.parse().ok())
+    };
+    (bound("min=").unwrap_or(0), bound("max="))
 }
 
 fn parse_option(word: &str, required: bool) -> Result<Opt, StataError> {
@@ -277,6 +291,12 @@ fn positional(
         Positional::Varlist | Positional::Varname => {
             let names = expand(before)?;
             if kind == Positional::Varname && names.len() != 1 {
+                return Err(StataError::new(103, "too many variables specified"));
+            }
+            if names.len() < spec.min_vars {
+                return Err(StataError::new(102, "too few variables specified"));
+            }
+            if spec.max_vars.is_some_and(|max| names.len() > max) {
                 return Err(StataError::new(103, "too many variables specified"));
             }
             names.join(" ")
@@ -421,6 +441,7 @@ mod tests {
         assert_eq!(rc("[varlist] [, Detail]", "a, bogus"), 198);
         assert_eq!(rc("[varlist] [, N(integer 5)]", "a, n(2.5)"), 198);
         assert_eq!(rc("varname", "a b"), 103);
+        assert_eq!(rc("varlist(numeric min=2)", "a"), 102);
         assert_eq!(rc("[varlist], Need(string)", "a"), 198);
     }
 
