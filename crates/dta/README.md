@@ -21,3 +21,7 @@ maps a `Value::StrL` reference to `StrL::Text` (ASCII blocks, type 130) or `StrL
 (type 129). Reference (0, 0) resolves to the empty string. Format 117 references are a 4-byte
 variable and 4-byte observation; 118 packs 2 + 6 bytes and 119 packs 3 + 5 bytes into one
 integer in file byte order (low bits are the variable number).
+`read_characteristics` and `read_value_labels` take any `Read + Seek` and rewind it themselves. They return the
+characteristics (`_dta` notes and per-variable chars) and the value label tables (`label define` entries in file
+order). Tagged files locate the value labels through the `<map>` offsets; old binary files skip the data rows by
+computing the row width.
