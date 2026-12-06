@@ -27,3 +27,9 @@ Tricky cases whose exact Stata output is not yet known live in `tests/corpus` as
 `parse_program(lines)` turns logical lines into `Node`s (`foreach`, `forvalues`, `while`, `if`/`else if`/`else`, `continue`, `break`, plain commands); blocks open with `{` at the end of a line and close with `}`, which may be followed by `else`. `run_program(nodes, macros, host)` runs them, expanding macros before each command and loop header and setting the loop variable as a local. The caller supplies a `ControlHost` that executes command text, evaluates condition text and expands varlists, so no expression parser is needed here. `parse_numlist` handles `a b`, `a/b`, `a(s)b`, `a b to c` and `a b : c`. Errors carry Stata return codes through `ControlError::rc`. Single-line `if cond cmd` without braces is passed to the host as a command.
 
 `tests/corpus/loops.do` awaits Stata output (`NEEDS_STATA_OUTPUT`), including whether the loop variable survives the loop.
+
+## Expressions
+
+`parse_expression(text)` parses an expression into an `Expr` tree: numbers, missing values `.` and `.a`–`.z`, string and compound-string literals, variables, `_n`/`_N`, function calls `f(a, b)` and subscripts `x[_n-1]`. Operator order follows Stata's documented order of evaluation: `!` (or `~`), `^`, unary `-`, `* /`, `+ -`, `!= ~= > < >= <=`, `==`, `&`, `|`, each binary level left-associative. Errors are `ExprError`s with a 1-based column.
+
+`tests/corpus/expr_precedence.do` holds `display` cases that discriminate between plausible precedence readings; `expr_precedence.out` holds Stata's output, or `NEEDS_STATA_OUTPUT` until the maintainer runs Stata.
