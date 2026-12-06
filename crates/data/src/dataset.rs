@@ -16,6 +16,7 @@ pub struct Dataset {
     label: String,
     notes: Vec<String>,
     chars: BTreeMap<String, String>,
+    value_labels: BTreeMap<String, BTreeMap<i32, String>>,
     sorted_by: Vec<String>,
 }
 
@@ -185,6 +186,18 @@ impl Dataset {
         } else {
             self.chars.insert(key, value);
         }
+    }
+
+    pub fn value_labels(&self) -> &BTreeMap<String, BTreeMap<i32, String>> {
+        &self.value_labels
+    }
+
+    pub fn set_value_label_table(
+        &mut self,
+        name: impl Into<String>,
+        entries: BTreeMap<i32, String>,
+    ) {
+        self.value_labels.insert(name.into(), entries);
     }
 
     fn require_position(&self, name: &str) -> Result<usize, DataError> {
