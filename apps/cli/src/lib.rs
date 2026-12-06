@@ -1,0 +1,64 @@
+mod describe;
+mod error;
+mod export;
+mod list;
+
+use std::fs::File;
+use std::io::BufReader;
+use std::path::Path;
+
+use opendo_data::{dataset_from_dta, Dataset};
+use opendo_dta::read_dta;
+
+pub use describe::describe;
+pub use error::CliError;
+pub use export::{export, ExportFormat};
+pub use list::list;
+
+pub struct Loaded {
+    pub dataset: Dataset,
+    pub timestamp: String,
+}
+
+pub fn load(path: &Path) -> Result<Loaded, CliError> {
+    let dta = read_dta(&mut BufReader::new(File::open(path)?))?;
+    Ok(Loaded {
+        dataset: dataset_from_dta(&dta)?,
+        timestamp: dta.timestamp,
+    })
+}
+
+fn usage() -> CliError {
+    CliError::Usage(
+        "usage: opendo describe FILE | list FILE [--rows N] | export FILE --to csv|parquet [--out PATH]"
+            .to_string(),
+    )
+}
+
+pub fn run(args: &[String]) -> Result<String, CliError> {
+    let (command, rest) = args.split_first().ok_or_else(usage)?;
+    let (file, options) = rest.split_first().ok_or_else(usage)?;
+    let path = Path::new(file);
+    match (command.as_str(), options) {
+        ("describe", []) => {
+            let loaded = load(path)?;
+            Ok(describe(file, &loaded.dataset, &loaded.timestamp))
+        }
+        ("list", []) => Ok(list(&load(path)?.dataset, None)),
+        ("list", [flag, rows]) if flag == "--rows" => {
+            let rows = rows.parse().map_err(|_| usage())?;
+            Ok(list(&load(path)?.dataset, Some(rows)))
+        }
+        ("export", [flag, format, rest @ ..]) if flag == "--to" => {
+            let format = ExportFormat::parse(format).ok_or_else(usage)?;
+            let out = match rest {
+                [] => path.with_extension(format.extension()),
+                [flag, out] if flag == "--out" => out.into(),
+                _ => return Err(usage()),
+            };
+            export(&load(path)?.dataset, format, &out)?;
+            Ok(format!("file {} saved\n", out.display()))
+        }
+        _ => Err(usage()),
+    }
+}
