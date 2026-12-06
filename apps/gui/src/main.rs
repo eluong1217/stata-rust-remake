@@ -1,3 +1,4 @@
+mod portable;
 mod shell;
 
 use eframe::egui;
@@ -62,6 +63,7 @@ impl eframe::App for App {
 }
 
 fn main() -> eframe::Result {
+    let _ = std::fs::create_dir_all(portable::current_settings_dir());
     eframe::run_native(
         "opendo",
         eframe::NativeOptions::default(),
