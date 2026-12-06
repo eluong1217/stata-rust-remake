@@ -14,3 +14,10 @@ Reading stops before the characteristics (tagged files) or expansion fields (old
 `Vec<Value>` per observation. Numeric values decode to `Value::Number` or `Value::Missing` (`.` and
 `.a`-`.z`, from the spec's per-type sentinels); `str#` decodes to `Value::Str`; strL cells are kept as
 the raw 8-byte `Value::StrL` reference for the strL reader.
+
+`read_strls` continues after `read_data` and reads the `<strls>` section (GSO blocks, formats 117+)
+into a `StrLs` table; older formats yield an empty table and consume nothing. `StrLs::resolve`
+maps a `Value::StrL` reference to `StrL::Text` (ASCII blocks, type 130) or `StrL::Binary`
+(type 129). Reference (0, 0) resolves to the empty string. Format 117 references are a 4-byte
+variable and 4-byte observation; 118 packs 2 + 6 bytes and 119 packs 3 + 5 bytes into one
+integer in file byte order (low bits are the variable number).

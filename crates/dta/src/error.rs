@@ -18,6 +18,10 @@ pub enum DtaError {
     InvalidVariableType(u16),
     #[error("sort order refers to variable {0}, which does not exist")]
     InvalidSortOrder(u32),
+    #[error("strL reference (variable {variable}, observation {observation}) has no GSO block")]
+    MissingStrL { variable: u32, observation: u64 },
+    #[error("unrecognized strL block type {0}; expected 129 or 130")]
+    InvalidStrLType(u8),
     #[error("file ended before the .dta contents were complete")]
     Truncated,
     #[error("I/O error while reading .dta header: {0}")]
