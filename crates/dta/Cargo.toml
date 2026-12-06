@@ -6,3 +6,4 @@ license.workspace = true
 description = "opendo dta crate"
 
 [dependencies]
+thiserror = "2.0.21"
