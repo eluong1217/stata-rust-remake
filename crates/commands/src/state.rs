@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use opendo_data::Dataset;
 
+use crate::results::Results;
+
 #[derive(Debug, Default)]
 pub struct DataState {
     pub data: Dataset,
@@ -10,6 +12,7 @@ pub struct DataState {
     pub directory: Option<PathBuf>,
     pub source: Option<String>,
     pub timestamp: String,
+    pub results: Results,
 }
 
 impl DataState {

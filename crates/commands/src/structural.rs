@@ -89,6 +89,11 @@ impl StataCommand<DataState> for Count {
         }
         let rows = selected_rows(command, &state.data)?;
         let total = rows.iter().filter(|&&selected| selected).count();
+        state.results.r.clear();
+        state
+            .results
+            .r
+            .set_scalar("N", crate::Value::number(total as f64));
         if !context.quiet {
             state.print(&format!("    {total}"));
         }

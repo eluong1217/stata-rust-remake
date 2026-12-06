@@ -1,7 +1,8 @@
 use opendo_data::{NumericValue, StorageType};
 use opendo_eval::{evaluate, Column};
-use opendo_lang::{parse_expression, Command, Context, Expr, StataError};
+use opendo_lang::{Command, Context, Expr, StataError};
 
+use crate::results::parse_bound;
 use crate::select::{
     data_error, eval_error, invalid_syntax, plural, reject_options, resolve_names, selected_rows,
 };
@@ -13,12 +14,12 @@ pub fn register_generation(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Replace));
 }
 
-fn expression(command: &Command) -> Result<Expr, StataError> {
+fn expression(command: &Command, state: &DataState) -> Result<Expr, StataError> {
     let text = command
         .exp
         .as_deref()
         .ok_or_else(|| StataError::new(100, "= required"))?;
-    parse_expression(text).map_err(|error| StataError::new(198, error.to_string()))
+    parse_bound(text, &state.data, &state.results)
 }
 
 fn type_mismatch() -> StataError {
@@ -94,7 +95,7 @@ impl StataCommand<DataState> for Generate {
                 format!("variable {name} already defined"),
             ));
         }
-        let expr = expression(command)?;
+        let expr = expression(command, state)?;
         let selected = selected_rows(command, &state.data)?;
         let column = evaluate(&expr, &state.data).map_err(eval_error)?;
         let column = blank_unselected(column, &selected);
@@ -164,7 +165,7 @@ impl StataCommand<DataState> for Replace {
     ) -> Result<(), StataError> {
         reject_options(command, &["nopromote"])?;
         let name = single_variable(command, state)?;
-        let expr = expression(command)?;
+        let expr = expression(command, state)?;
         let selected = selected_rows(command, &state.data)?;
         let new = evaluate(&expr, &state.data).map_err(eval_error)?;
         let old = evaluate(&Expr::Variable(name.clone()), &state.data).map_err(eval_error)?;
