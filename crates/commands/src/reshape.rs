@@ -475,6 +475,7 @@ fn to_wide(data: &Dataset, spec: &Spec) -> Result<(Dataset, Summary), StataError
 
     let first_rows: Vec<Option<usize>> = groups.iter().map(|group| Some(group[0])).collect();
     let mut outs: Vec<Out> = Vec::new();
+    let mut others: Vec<Out> = Vec::new();
     for name in data.variable_names() {
         if name == spec.j || spec.stubs.iter().any(|stub| stub.replace('@', "") == name) {
             continue;
@@ -491,7 +492,12 @@ fn to_wide(data: &Dataset, spec: &Spec) -> Result<(Dataset, Summary), StataError
                 }
             }
         }
-        outs.push(kept_out(data, name, &column, &first_rows)?);
+        let out = kept_out(data, name, &column, &first_rows)?;
+        if spec.i.iter().any(|i| i == name) {
+            outs.push(out);
+        } else {
+            others.push(out);
+        }
     }
     let mut summary_xij = Vec::new();
     for stub in &spec.stubs {
@@ -509,6 +515,7 @@ fn to_wide(data: &Dataset, spec: &Spec) -> Result<(Dataset, Summary), StataError
         }
         summary_xij.push((stub.replace('@', ""), names.join(" ")));
     }
+    outs.extend(others);
     let summary = Summary {
         from: "long",
         to: "wide",

@@ -111,7 +111,7 @@ fn round_trip_restores_wide() -> TestResult {
     let mut state = wide_state()?;
     run_ok(&mut state, "reshape long inc, i(id) j(year)")?;
     run_ok(&mut state, "reshape wide inc, i(id) j(year)")?;
-    assert_eq!(names(&state), ["id", "sex", "inc1", "inc2"]);
+    assert_eq!(names(&state), ["id", "inc1", "inc2", "sex"]);
     assert_eq!(numbers(&state, "id")?, [Some(1.0), Some(2.0)]);
     assert_eq!(numbers(&state, "inc1")?, [Some(10.0), Some(20.0)]);
     assert_eq!(numbers(&state, "inc2")?, [Some(11.0), None]);
@@ -134,7 +134,7 @@ fn wide_names_with_placeholder() -> TestResult {
     let mut state = wide_state()?;
     run_ok(&mut state, "reshape long inc, i(id) j(year)")?;
     run_ok(&mut state, "reshape wide inc@, i(id) j(year)")?;
-    assert_eq!(names(&state), ["id", "sex", "inc1", "inc2"]);
+    assert_eq!(names(&state), ["id", "inc1", "inc2", "sex"]);
     Ok(())
 }
 
