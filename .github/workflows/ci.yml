@@ -28,3 +28,7 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace
+      - name: Layers
+        run: cargo xtask check-layers
+      - name: Corpus
+        run: cargo xtask corpus verify
