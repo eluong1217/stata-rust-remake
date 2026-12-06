@@ -140,9 +140,8 @@ fn errors_use_stata_codes() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn regress_basic_corpus_case() -> TestResult {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/regress_basic");
+fn replay_corpus(case: &str, setup: &[&str], commands: &[&str]) -> TestResult {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../tests/corpus/{case}"));
     let log = std::fs::read_to_string(dir.join("expected.log"))?;
     let input = std::fs::read(dir.join("input.dta"))?;
     if log.starts_with("NEEDS_STATA_OUTPUT") || input.starts_with(b"NEEDS_STATA_OUTPUT") {
@@ -156,12 +155,18 @@ fn regress_basic_corpus_case() -> TestResult {
         if line.starts_with(". regress") {
             expected.push(Vec::new());
         } else if let Some(block) = expected.last_mut() {
-            if !line.trim().is_empty() && !line.starts_with(". ") {
+            if !line.trim().is_empty()
+                && !line.starts_with(". ")
+                && !line.starts_with("file ")
+                && !line.starts_with("end of")
+            {
                 block.push(line.trim_end().to_string());
             }
         }
     }
-    let commands = ["regress y x", "regress y x z, noconstant"];
+    for command in setup {
+        run(command, &mut state)?;
+    }
     for (command, want) in commands.iter().zip(expected) {
         state.output.clear();
         run(command, &mut state)?;
@@ -174,4 +179,22 @@ fn regress_basic_corpus_case() -> TestResult {
         assert_eq!(got, want, "output of `{command}`");
     }
     Ok(())
+}
+
+#[test]
+fn regress_basic_corpus_case() -> TestResult {
+    replay_corpus(
+        "regress_basic",
+        &[],
+        &["regress y x", "regress y x z, noconstant"],
+    )
+}
+
+#[test]
+fn factor_variables_ts_corpus_case() -> TestResult {
+    replay_corpus(
+        "factor_variables_ts",
+        &["tsset t"],
+        &["regress y i.g##c.x L.x D.x", "regress y ib2.g#c.x"],
+    )
 }

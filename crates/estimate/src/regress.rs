@@ -5,12 +5,18 @@ use opendo_data::Dataset;
 use opendo_eval::{evaluate, Column};
 use opendo_lang::{parse_expression, Command, Context, StataError};
 
+use std::collections::HashMap;
+
 use crate::dist::f_upper_tail;
-use crate::table::{fit_g, fit_g9};
-use crate::{coefficient_table, ols, EStore, EstimateError, OlsFit};
+use crate::table::{fit_g, fit_g_width};
+use crate::tsset::{Tsset, PANEL_CHAR, TIME_CHAR};
+use crate::{
+    coefficient_table, expand, ols, parse_terms, EStore, EstimateError, Factor, Kind, OlsFit, TsSet,
+};
 
 pub fn register_regress(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Regress));
+    registry.register(Box::new(Tsset));
 }
 
 struct Options {
@@ -67,8 +73,9 @@ fn header(fit: &OlsFit) -> String {
     let total_ss = fit.mss + fit.rss;
     let total_df = fit.df_m + fit.df_r;
     let ms = |ss: f64, df: usize| if df == 0 { f64::NAN } else { ss / df as f64 };
+    let fit_g9 = |x: f64| fit_g_width(x, 9, 10);
     let left = |label: &str, ss: String, df: String, ms: String| {
-        format!("{label:>12} |{ss:>10}{df:>9}{ms:>11}")
+        format!("{label:>12} |{ss:>12}{df:>6}{ms:>12}")
     };
     let dashes = format!("{}+{}", "-".repeat(13), "-".repeat(30));
     let p = f_upper_tail(fit.f, fit.df_m as f64, fit.df_r as f64);
@@ -81,7 +88,7 @@ fn header(fit: &OlsFit) -> String {
         format!("Root MSE      ={:>8}", fit_g(fit.rmse, 5)),
     ];
     let rows = [
-        left("Source", "SS".into(), "df".into(), "MS".into()),
+        format!("{:>12} |{:>9}{:>9}{:>9}", "Source", "SS", "df", "MS"),
         dashes.clone(),
         left(
             "Model",
@@ -105,9 +112,116 @@ fn header(fit: &OlsFit) -> String {
     ];
     rows.iter()
         .zip(right)
-        .map(|(row, right)| format!("{row}{}{right}", " ".repeat(11)))
+        .enumerate()
+        .map(|(i, (row, right))| {
+            let gap = if i == 0 { 14 } else { 11 };
+            format!("{row}{}{right}", " ".repeat(gap))
+        })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+const DEPVAR_KEY: &str = "y sample";
+
+struct Inputs {
+    depvar: String,
+    y: Vec<f64>,
+    x: Vec<Vec<f64>>,
+    names: Vec<String>,
+}
+
+fn nan_filled(column: Vec<Option<f64>>) -> Vec<f64> {
+    column.into_iter().map(|v| v.unwrap_or(f64::NAN)).collect()
+}
+
+fn time_set(state: &DataState) -> Result<TsSet, StataError> {
+    let chars = state.data.chars();
+    let name = |key: &str| chars.get(key).filter(|v| !v.is_empty());
+    let time = name(TIME_CHAR)
+        .ok_or_else(|| StataError::new(111, "time variable not set; use tsset varname ..."))?;
+    let times = nan_filled(numeric_column(&state.data, time)?);
+    let panels = name(PANEL_CHAR)
+        .map(|p| numeric_column(&state.data, p).map(nan_filled))
+        .transpose()?;
+    TsSet::new(&times, panels.as_deref(), 1.0)
+        .map_err(|e| StataError::new(e.r_code() as i32, e.to_string()))
+}
+
+fn factor_inputs(
+    command: &Command,
+    state: &DataState,
+    depvar: &str,
+    spec: &str,
+) -> Result<Inputs, StataError> {
+    let fv_error = |e: crate::FvError| StataError::new(e.r_code() as i32, e.to_string());
+    let mut terms = parse_terms(spec).map_err(fv_error)?;
+    let selected = selected_rows(command, &state.data)?;
+    let y: Vec<f64> = nan_filled(numeric_column(&state.data, depvar)?)
+        .into_iter()
+        .zip(&selected)
+        .map(|(v, &keep)| if keep { v } else { f64::NAN })
+        .collect();
+    let mut vars = HashMap::from([(DEPVAR_KEY.to_string(), y)]);
+    let mut uses_ts = false;
+    for factor in terms.iter().flatten() {
+        uses_ts |= !factor.ts.is_empty();
+        if !vars.contains_key(&factor.var) {
+            let column = numeric_column(&state.data, &factor.var)?;
+            vars.insert(factor.var.clone(), nan_filled(column));
+        }
+    }
+    terms.insert(
+        0,
+        vec![Factor {
+            var: DEPVAR_KEY.to_string(),
+            kind: Kind::Continuous,
+            ts: Vec::new(),
+        }],
+    );
+    let ts = if uses_ts {
+        Some(time_set(state)?)
+    } else {
+        None
+    };
+    let design = expand(&terms, &vars, ts.as_ref()).map_err(fv_error)?;
+    let mut columns = design.columns.into_iter();
+    let y = columns.next().map(|c| c.values).unwrap_or_default();
+    let (names, x) = columns
+        .filter(|c| !c.base)
+        .map(|c| (c.name, c.values))
+        .unzip();
+    Ok(Inputs {
+        depvar: depvar.to_string(),
+        y,
+        x,
+        names,
+    })
+}
+
+fn plain_inputs(command: &Command, state: &DataState) -> Result<Inputs, StataError> {
+    let names = resolve_names(&command.arguments, &state.data)?;
+    let columns = names
+        .iter()
+        .map(|name| numeric_column(&state.data, name))
+        .collect::<Result<Vec<_>, _>>()?;
+    let selected = selected_rows(command, &state.data)?;
+    let (y, x) = sample(&columns, &selected);
+    Ok(Inputs {
+        depvar: names[0].clone(),
+        y,
+        x,
+        names: names[1..].to_vec(),
+    })
+}
+
+fn inputs(command: &Command, state: &DataState) -> Result<Inputs, StataError> {
+    let arguments = command.arguments.trim();
+    match arguments.split_once(char::is_whitespace) {
+        Some((depvar, spec)) if spec.contains(['.', '#']) => {
+            factor_inputs(command, state, depvar, spec.trim())
+        }
+        _ => plain_inputs(command, state),
+    }
 }
 
 struct Regress;
@@ -135,25 +249,30 @@ impl StataCommand<DataState> for Regress {
         if command.arguments.trim().is_empty() {
             return Err(StataError::new(100, "varlist required"));
         }
-        let names = resolve_names(&command.arguments, &state.data)?;
-        let columns = names
-            .iter()
-            .map(|name| numeric_column(&state.data, name))
-            .collect::<Result<Vec<_>, _>>()?;
-        let selected = selected_rows(command, &state.data)?;
-        let (y, x) = sample(&columns, &selected);
+        let Inputs {
+            depvar,
+            y,
+            x,
+            names: mut coefficient_names,
+        } = inputs(command, state)?;
         let fit = ols(&y, &x, options.constant).map_err(estimate_error)?;
-        let mut coefficient_names = names[1..].to_vec();
         if options.constant {
             coefficient_names.push("_cons".to_string());
         }
         if !context.quiet {
-            let table = coefficient_table(&fit, &names[0], &coefficient_names, options.level);
+            for (name, _) in coefficient_names
+                .iter()
+                .zip(&fit.omitted)
+                .filter(|(_, o)| **o)
+            {
+                state.print(&format!("note: {name} omitted because of collinearity"));
+            }
+            let table = coefficient_table(&fit, &depvar, &coefficient_names, options.level);
             state.print(&header(&fit));
             state.print("");
             state.print(&table);
         }
-        let store = EStore::from_ols(&fit, &names[0], coefficient_names);
+        let store = EStore::from_ols(&fit, &depvar, coefficient_names);
         state.estimates = Some(Box::new(store));
         Ok(())
     }

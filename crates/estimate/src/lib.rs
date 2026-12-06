@@ -3,6 +3,7 @@ mod design;
 mod dist;
 mod error;
 mod estore;
+mod fvdisplay;
 mod fverror;
 mod fvparse;
 mod linear;
@@ -13,6 +14,7 @@ mod post;
 mod regress;
 mod table;
 mod tsops;
+mod tsset;
 mod wls;
 mod xtreg;
 

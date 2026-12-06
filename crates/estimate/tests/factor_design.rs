@@ -189,5 +189,5 @@ fn ts_with_delta_and_interaction_label() {
     let ts = TsSet::new(&[10.0, 20.0, 30.0], None, 10.0).unwrap();
     let d = design("L.y i.a#c.L.y", &data, Some(&ts));
     assert_eq!(d.columns[0].values, [1.0, 2.0]);
-    assert_eq!(names(&d), ["L.y", "1b.a#c.L.y"]);
+    assert_eq!(names(&d), ["L.y", "1.a#c.L.y"]);
 }
