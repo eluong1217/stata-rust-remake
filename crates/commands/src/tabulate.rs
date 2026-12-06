@@ -178,12 +178,16 @@ fn twoway_lines(rows: &Classified, columns: &Classified) -> Vec<String> {
     let rule = format!(
         "{}+{}+{}",
         "-".repeat(width + 1),
-        "-".repeat(cell_area + 1),
-        "-".repeat(CELL_WIDTH + 1)
+        "-".repeat(cell_area),
+        "-".repeat(CELL_WIDTH)
     );
     let line = |label: &str, cells: Vec<String>, total: String| {
-        let body: String = cells.iter().map(|c| format!(" {c:>CELL_WIDTH$}")).collect();
-        format!("{label:>width$} |{body} | {total:>CELL_WIDTH$} ")
+        let body = cells
+            .iter()
+            .map(|c| format!("{c:>CELL_WIDTH$}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        format!("{label:>width$} |{body} |{total:>CELL_WIDTH$} ")
     };
     let heading_line = format!(
         "{:>width$} | {:^cell_area$}",
