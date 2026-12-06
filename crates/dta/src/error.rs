@@ -22,8 +22,12 @@ pub enum DtaError {
     MissingStrL { variable: u32, observation: u64 },
     #[error("unrecognized strL block type {0}; expected 129 or 130")]
     InvalidStrLType(u8),
-    #[error("cannot write .dta format {0}; the writer supports 118 and 119")]
+    #[error("cannot write .dta format {0}; the writer supports 117, 118 and 119")]
     UnsupportedWriteRelease(u16),
+    #[error("{0} observations do not fit in this .dta format")]
+    TooManyObservations(usize),
+    #[error("{0:?} has characters outside Latin-1, which this .dta format requires")]
+    UnencodableText(String),
     #[error("{0} variables do not fit in this .dta format")]
     TooManyVariables(usize),
     #[error("{text:?} needs more than {max} bytes")]

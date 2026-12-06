@@ -14,27 +14,50 @@ use crate::metadata::{
 };
 
 const MAP_ENTRY_COUNT: usize = 14;
-const NAME_WIDTH: usize = 129;
-const FORMAT_WIDTH: usize = 57;
-const VARIABLE_LABEL_WIDTH: usize = 321;
-const DATASET_LABEL_MAX: usize = 320;
 const TIMESTAMP_LEN: usize = 17;
 const LABEL_NAME_PADDING: [u8; 3] = [0; 3];
-const MAX_STR_WIDTH: u16 = 2045;
 const GSO_BINARY: u8 = 129;
 const GSO_TEXT: u8 = 130;
 
-struct StrLBlock<'a> {
+struct StrLBlock {
     variable: u32,
     observation: u64,
     kind: u8,
-    contents: &'a [u8],
+    contents: Vec<u8>,
+}
+
+struct Widths {
+    name: usize,
+    format: usize,
+    variable_label: usize,
+    dataset_label_max: usize,
+    max_str: u16,
+}
+
+fn widths(release: Release) -> Widths {
+    match release {
+        Release::V117 => Widths {
+            name: 33,
+            format: 49,
+            variable_label: 81,
+            dataset_label_max: 80,
+            max_str: 244,
+        },
+        _ => Widths {
+            name: 129,
+            format: 57,
+            variable_label: 321,
+            dataset_label_max: 320,
+            max_str: 2045,
+        },
+    }
 }
 
 struct Output {
     bytes: Vec<u8>,
     order: ByteOrder,
     release: Release,
+    widths: Widths,
     map: [u64; MAP_ENTRY_COUNT],
 }
 
@@ -44,13 +67,14 @@ pub fn write_dta<W: Write>(writer: &mut W, dta: &DtaFile) -> Result<(), DtaError
 }
 
 fn encode_dta(dta: &DtaFile) -> Result<Vec<u8>, DtaError> {
-    if !matches!(dta.release, Release::V118 | Release::V119) {
+    if !matches!(dta.release, Release::V117 | Release::V118 | Release::V119) {
         return Err(DtaError::UnsupportedWriteRelease(dta.release.number()));
     }
     let mut out = Output {
         bytes: Vec::new(),
         order: dta.byte_order,
         release: dta.release,
+        widths: widths(dta.release),
         map: [0; MAP_ENTRY_COUNT],
     };
     out.mark(0);
@@ -64,11 +88,12 @@ fn encode_dta(dta: &DtaFile) -> Result<Vec<u8>, DtaError> {
     out.section(2, "variable_types", |out| {
         dta.variables.iter().try_for_each(|v| out.var_type(v))
     })?;
-    out.fixed_section(3, "varnames", dta, NAME_WIDTH, |v| &v.name)?;
+    let widths = widths(dta.release);
+    out.fixed_section(3, "varnames", dta, widths.name, |v| &v.name)?;
     out.section(4, "sortlist", |out| out.sort_list(dta))?;
-    out.fixed_section(5, "formats", dta, FORMAT_WIDTH, |v| &v.format)?;
-    out.fixed_section(6, "value_label_names", dta, NAME_WIDTH, |v| &v.value_label)?;
-    out.fixed_section(7, "variable_labels", dta, VARIABLE_LABEL_WIDTH, |v| {
+    out.fixed_section(5, "formats", dta, widths.format, |v| &v.format)?;
+    out.fixed_section(6, "value_label_names", dta, widths.name, |v| &v.value_label)?;
+    out.fixed_section(7, "variable_labels", dta, widths.variable_label, |v| {
         &v.label
     })?;
     out.section(8, "characteristics", |out| out.characteristics(dta))?;
@@ -133,15 +158,30 @@ impl Output {
         self.bytes[at..at + 4].copy_from_slice(&encoded);
     }
 
+    fn text_bytes(&self, text: &str) -> Result<Vec<u8>, DtaError> {
+        match self.release {
+            Release::V117 => text
+                .chars()
+                .map(|c| {
+                    u8::try_from(u32::from(c))
+                        .map_err(|_| DtaError::UnencodableText(text.to_string()))
+                })
+                .collect(),
+            _ => Ok(text.as_bytes().to_vec()),
+        }
+    }
+
     fn fixed(&mut self, text: &str, width: usize) -> Result<(), DtaError> {
-        if text.len() >= width {
+        let encoded = self.text_bytes(text)?;
+        if encoded.len() >= width {
             return Err(DtaError::TextTooLong {
                 text: text.to_string(),
                 max: width - 1,
             });
         }
-        self.bytes.extend_from_slice(text.as_bytes());
-        self.bytes.resize(self.bytes.len() + width - text.len(), 0);
+        let padding = width - encoded.len();
+        self.bytes.extend(encoded);
+        self.bytes.resize(self.bytes.len() + padding, 0);
         Ok(())
     }
 
@@ -197,17 +237,27 @@ impl Output {
             ),
         }
         self.tag("</K><N>");
-        self.put(&(dta.rows.len() as u64).to_be_bytes());
+        match self.release {
+            Release::V117 => self.put(
+                &u32::try_from(dta.rows.len())
+                    .map_err(|_| DtaError::TooManyObservations(dta.rows.len()))?
+                    .to_be_bytes(),
+            ),
+            _ => self.put(&(dta.rows.len() as u64).to_be_bytes()),
+        }
         self.tag("</N><label>");
-        let label = dta.dataset_label.as_bytes();
-        if label.len() > DATASET_LABEL_MAX {
+        let label = self.text_bytes(&dta.dataset_label)?;
+        if label.len() > self.widths.dataset_label_max {
             return Err(DtaError::TextTooLong {
                 text: dta.dataset_label.clone(),
-                max: DATASET_LABEL_MAX,
+                max: self.widths.dataset_label_max,
             });
         }
-        self.put(&(label.len() as u16).to_be_bytes());
-        self.bytes.extend_from_slice(label);
+        match self.release {
+            Release::V117 => self.bytes.push(label.len() as u8),
+            _ => self.put(&(label.len() as u16).to_be_bytes()),
+        }
+        self.bytes.extend(label);
         self.tag("</label><timestamp>");
         let timestamp = dta.timestamp.as_bytes();
         if !matches!(timestamp.len(), 0 | TIMESTAMP_LEN) {
@@ -227,7 +277,7 @@ impl Output {
             VarType::Float => TAGGED_FLOAT,
             VarType::Double => TAGGED_DOUBLE,
             VarType::StrL => TAGGED_STRL,
-            VarType::Str(width @ 1..=MAX_STR_WIDTH) => width,
+            VarType::Str(width @ 1..) if width <= self.widths.max_str => width,
             VarType::Str(width) => return Err(DtaError::InvalidVariableType(width)),
         };
         self.put(&code.to_be_bytes());
@@ -264,9 +314,10 @@ impl Output {
             self.tag("<ch>");
             let at = self.bytes.len();
             self.put(&[0; 4]);
-            self.fixed(&item.variable, NAME_WIDTH)?;
-            self.fixed(&item.name, NAME_WIDTH)?;
-            self.bytes.extend_from_slice(item.text.as_bytes());
+            self.fixed(&item.variable, self.widths.name)?;
+            self.fixed(&item.name, self.widths.name)?;
+            let text = self.text_bytes(&item.text)?;
+            self.bytes.extend(text);
             self.bytes.push(0);
             self.patch_len(at);
             self.tag("</ch>");
@@ -274,11 +325,7 @@ impl Output {
         Ok(())
     }
 
-    fn data<'a>(
-        &mut self,
-        dta: &'a DtaFile,
-        strls: &mut Vec<StrLBlock<'a>>,
-    ) -> Result<(), DtaError> {
+    fn data(&mut self, dta: &DtaFile, strls: &mut Vec<StrLBlock>) -> Result<(), DtaError> {
         for (observation, row) in dta.rows.iter().enumerate() {
             if row.len() != dta.variables.len() {
                 return Err(DtaError::RowWidth {
@@ -299,11 +346,11 @@ impl Output {
                 };
                 match (variable.var_type, value) {
                     (VarType::StrL, Value::Str(text)) => {
-                        strls.push(strl(GSO_TEXT, text.as_bytes()));
+                        strls.push(strl(GSO_TEXT, self.text_bytes(text)?));
                         self.strl_reference(column, observation);
                     }
                     (VarType::StrL, Value::Binary(bytes)) => {
-                        strls.push(strl(GSO_BINARY, bytes));
+                        strls.push(strl(GSO_BINARY, bytes.clone()));
                         self.strl_reference(column, observation);
                     }
                     (var_type, value) => self.cell(var_type, value).ok_or_else(invalid)?,
@@ -350,9 +397,11 @@ impl Output {
             ),
             (VarType::Str(width), Value::Str(text)) => {
                 let width = usize::from(width);
-                (text.len() <= width).then_some(())?;
-                self.bytes.extend_from_slice(text.as_bytes());
-                self.bytes.resize(self.bytes.len() + width - text.len(), 0);
+                let encoded = self.text_bytes(text).ok()?;
+                (encoded.len() <= width).then_some(())?;
+                let padding = width - encoded.len();
+                self.bytes.extend(encoded);
+                self.bytes.resize(self.bytes.len() + padding, 0);
             }
             _ => return None,
         }
@@ -361,6 +410,7 @@ impl Output {
 
     fn strl_reference(&mut self, column: usize, observation: usize) {
         let variable_bytes = match self.release {
+            Release::V117 => 4,
             Release::V119 => 3,
             _ => 2,
         };
@@ -373,11 +423,14 @@ impl Output {
     fn strl(&mut self, block: &StrLBlock) {
         self.tag("GSO");
         self.put(&block.variable.to_be_bytes());
-        self.put(&block.observation.to_be_bytes());
+        match self.release {
+            Release::V117 => self.put(&(block.observation as u32).to_be_bytes()),
+            _ => self.put(&block.observation.to_be_bytes()),
+        }
         self.bytes.push(block.kind);
         let terminator = usize::from(block.kind == GSO_TEXT);
         self.put(&((block.contents.len() + terminator) as u32).to_be_bytes());
-        self.bytes.extend_from_slice(block.contents);
+        self.bytes.extend_from_slice(&block.contents);
         if terminator == 1 {
             self.bytes.push(0);
         }
@@ -387,13 +440,13 @@ impl Output {
         self.tag("<lbl>");
         let at = self.bytes.len();
         self.put(&[0; 4]);
-        self.fixed(&table.name, NAME_WIDTH)?;
+        self.fixed(&table.name, self.widths.name)?;
         self.bytes.extend_from_slice(&LABEL_NAME_PADDING);
         let mut text = Vec::new();
         let mut offsets = Vec::new();
         for (_, label) in &table.entries {
             offsets.push(text.len() as u32);
-            text.extend_from_slice(label.as_bytes());
+            text.extend(self.text_bytes(label)?);
             text.push(0);
         }
         let table_at = self.bytes.len();

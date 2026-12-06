@@ -27,7 +27,7 @@ order). Tagged files locate the value labels through the `<map>` offsets; old bi
 computing the row width.
 
 `read_dta` reads a whole file into a `DtaFile` (metadata, rows, characteristics, value labels), with strL cells
-resolved to `Value::Str` (text) or `Value::Binary`. `write_dta` writes a `DtaFile` as format 118 or 119 in either
+resolved to `Value::Str` (text) or `Value::Binary`. `write_dta` writes a `DtaFile` as format 117, 118 or 119 in either
 byte order, including value labels, characteristics, strLs (one GSO block per strL cell) and extended
 missing values. Values that would not read back unchanged (out-of-range integers, overlong strings or names,
 mismatched cell types) return typed errors instead of being truncated. Value-label `<lbl>` lengths count only
@@ -36,3 +36,5 @@ the table, as the spec defines; the reader follows the same layout.
 Robustness: `crates/dta/tests/robustness.rs` truncates and mutates the corpus `.dta` files and feeds random bytes
 to every reader, which must return errors and never panic. The libFuzzer target lives in `fuzz/` (outside the
 workspace, needs nightly): `cargo +nightly fuzz run read_dta -- -max_total_time=600`.
+
+Format 117 output (what Stata 13 reads) stores names in 33 bytes, formats in 49, labels in 81, a 4-byte observation count and a 1-byte dataset label length. Text is Latin-1, so characters above U+00FF return `DtaError::UnencodableText`, and `str#` is limited to 244 bytes. Run `cargo test -p opendo-dta --test writer regenerate_corpus_inputs -- --ignored` to rebuild the `dta_writer_*` inputs.

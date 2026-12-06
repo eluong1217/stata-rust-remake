@@ -7,7 +7,7 @@ use opendo_dta::{
     ValueLabelTable, VarType, Variable,
 };
 
-const RELEASES: [Release; 2] = [Release::V118, Release::V119];
+const RELEASES: [Release; 3] = [Release::V117, Release::V118, Release::V119];
 const ORDERS: [ByteOrder; 2] = [ByteOrder::Msf, ByteOrder::Lsf];
 const CORPUS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/corpus");
 const PLACEHOLDER: &[u8] = b"NEEDS_STATA_OUTPUT";
@@ -56,6 +56,13 @@ fn numeric_row(values: [Value; 5], label: &str, long_text: Value) -> Vec<Value> 
 
 fn sample(release: Release, byte_order: ByteOrder) -> DtaFile {
     let number = Value::Number;
+    let legacy = release == Release::V117;
+    let naive = if legacy { "naive" } else { "na\u{ef}ve" };
+    let long_text = if legacy {
+        "a strL that is longer than nine bytes \u{e9}"
+    } else {
+        "a strL that is longer than nine bytes \u{263a}"
+    };
     let missing = |code| std::array::from_fn(|_| Value::Missing(code));
     DtaFile {
         release,
@@ -68,7 +75,7 @@ fn sample(release: Release, byte_order: ByteOrder) -> DtaFile {
             variable("l", VarType::Long, "%12.0g", "", "long"),
             variable("f", VarType::Float, "%9.0g", "", "float"),
             variable("d", VarType::Double, "%10.0g", "", "double"),
-            variable("na\u{ef}ve", VarType::Str(9), "%9s", "", "str9"),
+            variable(naive, VarType::Str(9), "%9s", "", "str9"),
             variable("note", VarType::StrL, "%9s", "", "strL"),
         ],
         sort_order: vec![1, 0],
@@ -110,7 +117,7 @@ fn sample(release: Release, byte_order: ByteOrder) -> DtaFile {
                     number(-2.25),
                 ],
                 "\u{e9}t\u{e9}",
-                text("a strL that is longer than nine bytes \u{263a}"),
+                text(long_text),
             ),
             numeric_row(missing(Missing::System), "", text("")),
             numeric_row(missing(Missing::Extended('a')), "a", text("x")),
@@ -194,6 +201,8 @@ fn value_label_length_counts_only_the_table() {
 #[test]
 fn strl_references_store_variable_then_observation_in_file_byte_order() {
     let cases = [
+        (Release::V117, ByteOrder::Msf, [0, 0, 0, 7, 0, 0, 0, 1]),
+        (Release::V117, ByteOrder::Lsf, [7, 0, 0, 0, 1, 0, 0, 0]),
         (Release::V118, ByteOrder::Msf, [0, 7, 0, 0, 0, 0, 0, 1]),
         (Release::V118, ByteOrder::Lsf, [7, 0, 1, 0, 0, 0, 0, 0]),
         (Release::V119, ByteOrder::Msf, [0, 0, 7, 0, 0, 0, 0, 1]),
@@ -213,10 +222,24 @@ fn strl_references_store_variable_then_observation_in_file_byte_order() {
 
 #[test]
 fn rejects_unwritable_release() {
-    let dta = sample(Release::V117, ByteOrder::Lsf);
+    let dta = sample(Release::V115, ByteOrder::Lsf);
     assert!(matches!(
         write_error(&dta),
-        DtaError::UnsupportedWriteRelease(117)
+        DtaError::UnsupportedWriteRelease(115)
+    ));
+}
+
+#[test]
+fn format_117_rejects_text_outside_latin_1() {
+    let mut dta = sample(Release::V117, ByteOrder::Lsf);
+    dta.dataset_label = "smile \u{263a}".to_string();
+    assert!(matches!(write_error(&dta), DtaError::UnencodableText(_)));
+
+    let mut dta = sample(Release::V117, ByteOrder::Lsf);
+    dta.variables[0].name = "x".repeat(33);
+    assert!(matches!(
+        write_error(&dta),
+        DtaError::TextTooLong { max: 32, .. }
     ));
 }
 
@@ -307,5 +330,14 @@ fn stata_resaved_corpus_files_keep_the_content() {
         assert_eq!(resaved.rows, dta.rows, "{path:?}");
         assert_eq!(resaved.value_labels, dta.value_labels, "{path:?}");
         assert_eq!(resaved.dataset_label, dta.dataset_label, "{path:?}");
+    }
+}
+
+#[test]
+#[ignore = "rewrites tests/corpus/dta_writer_*/input.dta; run with --ignored, then cargo xtask corpus update"]
+fn regenerate_corpus_inputs() {
+    for (dta, dir) in corpus_cases() {
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("input.dta"), written(&dta)).unwrap();
     }
 }
