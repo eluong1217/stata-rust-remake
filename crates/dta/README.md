@@ -25,3 +25,7 @@ integer in file byte order (low bits are the variable number).
 characteristics (`_dta` notes and per-variable chars) and the value label tables (`label define` entries in file
 order). Tagged files locate the value labels through the `<map>` offsets; old binary files skip the data rows by
 computing the row width.
+
+Robustness: `crates/dta/tests/robustness.rs` truncates and mutates the corpus `.dta` files and feeds random bytes
+to every reader, which must return errors and never panic. The libFuzzer target lives in `fuzz/` (outside the
+workspace, needs nightly): `cargo +nightly fuzz run read_dta -- -max_total_time=600`.
