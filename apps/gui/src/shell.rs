@@ -2,7 +2,9 @@ use opendo_commands::{
     register_describe, register_generation, register_io, register_sorting, register_structural,
     DataState, Registry,
 };
-use opendo_lang::Context;
+use opendo_lang::{run_source, Context, Session};
+
+use crate::host::ShellHost;
 
 pub struct VariableRow {
     pub name: String,
@@ -16,6 +18,7 @@ pub struct Shell {
     state: DataState,
     pub results: String,
     pub history: Vec<String>,
+    session: Session,
 }
 
 impl Default for Shell {
@@ -31,6 +34,7 @@ impl Default for Shell {
             state: DataState::new(),
             results: String::new(),
             history: Vec::new(),
+            session: Session::default(),
         }
     }
 }
@@ -51,6 +55,24 @@ impl Shell {
         if let Err(error) = result {
             self.results
                 .push_str(&format!("{}\nr({});\n", error.message, error.rc));
+        }
+        self.results.push('\n');
+    }
+
+    pub fn is_command(&self, word: &str) -> bool {
+        self.registry.resolve(word).is_some()
+    }
+
+    pub fn run_do(&mut self, file: &str, source: &str) {
+        let before = self.state.output.len();
+        let mut host = ShellHost {
+            registry: &self.registry,
+            state: &mut self.state,
+        };
+        let result = run_source(&mut self.session, file, source, &mut host);
+        self.results.push_str(&self.state.output[before..]);
+        if let Err(error) = result {
+            self.results.push_str(&format!("{error}\n"));
         }
         self.results.push('\n');
     }
@@ -85,6 +107,26 @@ mod tests {
         assert_eq!(shell.history.len(), 4);
         let names: Vec<_> = shell.variables().into_iter().map(|v| v.name).collect();
         assert_eq!(names, ["x"]);
+    }
+
+    #[test]
+    fn do_source_runs_through_the_registry_with_control_flow() {
+        let mut shell = Shell::default();
+        shell.run_do(
+            "t.do",
+            "clear\nlocal n 2\nif `n' == 2 {\ngenerate x = 1\n}\ncount\n",
+        );
+        assert!(shell.results.contains(". count\n"), "{}", shell.results);
+        let names: Vec<_> = shell.variables().into_iter().map(|v| v.name).collect();
+        assert_eq!(names, ["x"]);
+    }
+
+    #[test]
+    fn do_source_error_reports_file_line_and_rc() {
+        let mut shell = Shell::default();
+        shell.run_do("t.do", "clear\nfrobnicate\n");
+        assert!(shell.results.contains("t.do, line 2"));
+        assert!(shell.results.contains("r(199);"));
     }
 
     #[test]

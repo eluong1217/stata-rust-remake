@@ -1,5 +1,9 @@
+mod editor;
+mod highlight;
+mod host;
 mod shell;
 
+use editor::Editor;
 use eframe::egui;
 use shell::Shell;
 
@@ -7,6 +11,8 @@ use shell::Shell;
 struct App {
     shell: Shell,
     input: String,
+    editor: Editor,
+    show_editor: bool,
 }
 
 impl eframe::App for App {
@@ -49,7 +55,14 @@ impl eframe::App for App {
                 response.request_focus();
             }
         });
+        if self.show_editor {
+            egui::TopBottomPanel::top("editor")
+                .resizable(true)
+                .min_height(200.0)
+                .show(ctx, |ui| self.editor.show(ui, &mut self.shell));
+        }
         egui::CentralPanel::default().show(ctx, |ui| {
+            ui.checkbox(&mut self.show_editor, "Do-file editor");
             egui::ScrollArea::vertical()
                 .stick_to_bottom(true)
                 .show(ui, |ui| {
