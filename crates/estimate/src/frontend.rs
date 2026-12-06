@@ -1,14 +1,12 @@
 use opendo_commands::{
-    register_aggregation, register_conversion, register_describe, register_egen,
-    register_generation, register_io, register_labels, register_matrix, register_merge,
-    register_porting, register_reshape, register_results, register_sorting, register_statistics,
-    register_structural, DataState, Registry,
+    parse_bound, register_ado, register_aggregation, register_conversion, register_describe,
+    register_egen, register_generation, register_io, register_labels, register_matrix,
+    register_merge, register_porting, register_reshape, register_results, register_sorting,
+    register_statistics, register_structural, DataState, Registry,
 };
 use opendo_data::Dataset;
 use opendo_eval::{evaluate, Column};
-use opendo_lang::{
-    parse_expression, resolve_varlist, Context, Host, MacroScope, MacroStore, StataError,
-};
+use opendo_lang::{resolve_varlist, Context, Host, MacroScope, MacroStore, StataError};
 
 use crate::{register_binary, register_panel, register_postestimation, register_regress};
 
@@ -32,6 +30,7 @@ pub fn register_all(registry: &mut Registry<DataState>) {
     register_binary(registry);
     register_panel(registry);
     register_postestimation(registry);
+    register_ado(registry);
 }
 
 pub struct Frontend {
@@ -58,7 +57,8 @@ impl Host for Frontend {
         context: Context,
     ) -> Result<(), StataError> {
         if !context.quiet {
-            self.state.print(&format!(". {command}"));
+            let first_line = command.lines().next().unwrap_or("");
+            self.state.print(&format!(". {first_line}"));
         }
         let (word, rest) = command
             .split_once(char::is_whitespace)
@@ -72,19 +72,31 @@ impl Host for Frontend {
             Some(scope) => macros
                 .define(scope, rest)
                 .map_err(|error| StataError::new(198, error.to_string())),
-            None => self.registry.execute(command, &mut self.state, context),
+            None => {
+                let result = self.registry.execute(command, &mut self.state, context);
+                for (name, value) in std::mem::take(&mut self.state.new_locals) {
+                    macros
+                        .set(MacroScope::Local, &name, &value)
+                        .map_err(|error| StataError::new(198, error.to_string()))?;
+                }
+                result
+            }
         }
     }
 
+    fn return_from_rclass(&mut self) {
+        let results = &mut self.state.results;
+        results.r = std::mem::take(&mut results.returning);
+    }
+
     fn condition(&mut self, expression: &str, _context: Context) -> Result<bool, StataError> {
-        let expr = parse_expression(expression)
-            .map_err(|error| StataError::new(198, error.to_string()))?;
         let empty = Dataset::with_observations(1);
         let data = if self.state.data.n_obs() == 0 {
             &empty
         } else {
             &self.state.data
         };
+        let expr = parse_bound(expression, data, &self.state.results)?;
         let column = evaluate(&expr, data)
             .map_err(|e| StataError::new(i32::from(e.return_code()), e.to_string()))?;
         match column {

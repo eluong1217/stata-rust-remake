@@ -17,6 +17,7 @@ pub struct DataState {
     pub results: Results,
     pub estimates: Option<Box<dyn Any>>,
     pub stored_estimates: BTreeMap<String, Box<dyn Any>>,
+    pub new_locals: Vec<(String, String)>,
 }
 
 impl DataState {

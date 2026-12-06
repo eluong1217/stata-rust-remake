@@ -92,6 +92,7 @@ pub struct Results {
     pub matrices: BTreeMap<String, Matrix>,
     pub r: ReturnStore,
     pub e: ReturnStore,
+    pub returning: ReturnStore,
 }
 
 fn missing_value() -> Value {

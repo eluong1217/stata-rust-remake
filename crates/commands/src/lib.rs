@@ -1,3 +1,4 @@
+mod ado;
 mod aggregate;
 mod convert;
 mod describe;
@@ -22,6 +23,7 @@ mod support;
 mod tabstat;
 mod tabulate;
 
+pub use ado::register_ado;
 pub use aggregate::register_aggregation;
 pub use convert::register_conversion;
 pub use describe::register_describe;
@@ -33,7 +35,7 @@ pub use matrix::register_matrix;
 pub use merge::register_merge;
 pub use porting::register_porting;
 pub use reshape::register_reshape;
-pub use results::{Matrix, Results, ReturnStore, Value};
+pub use results::{parse_bound, Matrix, Results, ReturnStore, Value};
 pub use scalar::register_results;
 pub use select::{eval_error, resolve_names, selected_rows};
 pub use sorting::register_sorting;
