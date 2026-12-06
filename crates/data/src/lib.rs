@@ -1,19 +1,27 @@
+mod csv_io;
 mod dataset;
+mod dta_bridge;
 mod error;
 mod frames;
+mod io_error;
 mod missing;
 mod name;
+mod parquet_io;
 mod sort;
 mod storage;
 mod variable;
 
+pub use csv_io::{read_csv, write_csv};
 pub use dataset::Dataset;
+pub use dta_bridge::{dataset_from_dta, dataset_to_dta};
 pub use error::DataError;
 pub use frames::{FrameError, Frames, DEFAULT_FRAME};
+pub use io_error::IoError;
 pub use missing::{
     compare_strings, numeric_array, MissingCode, MissingError, NumericColumn, NumericValue,
 };
 pub use name::{validate_name, MAX_NAME_LEN};
+pub use parquet_io::{read_parquet, write_parquet};
 pub use sort::sort_order;
 pub use storage::{StorageType, MAX_STR_LEN};
 pub use variable::Variable;
