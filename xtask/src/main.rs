@@ -1,4 +1,5 @@
 mod corpus;
+mod frequency;
 mod layers;
 
 use std::path::PathBuf;
@@ -20,8 +21,12 @@ fn main() -> ExitCode {
             let args: Vec<String> = std::env::args().skip(2).collect();
             ExitCode::from(corpus::run(&args) as u8)
         }
+        Some("frequency") => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            ExitCode::from(frequency::run(&args) as u8)
+        }
         _ => {
-            eprintln!("usage: cargo xtask <check-layers|corpus>");
+            eprintln!("usage: cargo xtask <check-layers|corpus|frequency>");
             ExitCode::from(2)
         }
     }
