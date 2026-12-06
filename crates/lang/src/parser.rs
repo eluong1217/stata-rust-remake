@@ -419,7 +419,7 @@ impl Parser<'_> {
     }
 }
 
-enum PrefixKind {
+pub(crate) enum PrefixKind {
     By { sort: bool },
     Simple(Prefix),
 }
@@ -444,7 +444,7 @@ fn has_free_syntax(name: &str) -> bool {
         .any(|&(full, minimum)| abbreviates(name, full, minimum))
 }
 
-fn prefix_kind(word: &str) -> Option<PrefixKind> {
+pub(crate) fn prefix_kind(word: &str) -> Option<PrefixKind> {
     let abbreviates = |full: &str, minimum: usize| abbreviates(word, full, minimum);
     if word == "by" {
         Some(PrefixKind::By { sort: false })

@@ -57,6 +57,13 @@ impl MacroStore {
         self.table_mut(scope).remove(name);
     }
 
+    pub(crate) fn swap_locals(
+        &mut self,
+        locals: HashMap<String, String>,
+    ) -> HashMap<String, String> {
+        std::mem::replace(&mut self.locals, locals)
+    }
+
     pub fn expand(&mut self, text: &str) -> Result<String, MacroError> {
         self.expand_at_depth(text, 0)
     }

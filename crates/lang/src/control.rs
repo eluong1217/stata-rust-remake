@@ -28,14 +28,30 @@ impl ControlError {
             _ => 198,
         }
     }
+
+    pub fn line(&self) -> usize {
+        match self {
+            ControlError::InvalidNumlist { line, .. }
+            | ControlError::Syntax { line, .. }
+            | ControlError::UnmatchedBrace { line }
+            | ControlError::MissingBrace { line }
+            | ControlError::DanglingElse { line }
+            | ControlError::OutsideLoop { line, .. }
+            | ControlError::Macro { line, .. } => *line,
+        }
+    }
+}
+
+fn host_error<E>(line: usize) -> impl FnOnce(E) -> RunError<E> {
+    move |error| RunError::Host { line, error }
 }
 
 #[derive(Debug, Error)]
 pub enum RunError<E> {
     #[error(transparent)]
     Control(#[from] ControlError),
-    #[error("host error")]
-    Host(E),
+    #[error("line {line}: host error")]
+    Host { line: usize, error: E },
 }
 
 pub trait ControlHost {
@@ -295,7 +311,7 @@ fn run_node<H: ControlHost>(
     match node {
         Node::Command { line, text } => {
             let expanded = expand(macros, text, *line)?;
-            host.execute(&expanded, macros).map_err(RunError::Host)?;
+            host.execute(&expanded, macros).map_err(host_error(*line))?;
             Ok(Flow::Normal)
         }
         Node::Continue { line } | Node::Break { line } if !in_loop => {
@@ -315,7 +331,7 @@ fn run_node<H: ControlHost>(
             otherwise,
         } => {
             let expression = expand(macros, condition, *line)?;
-            let taken = host.condition(&expression).map_err(RunError::Host)?;
+            let taken = host.condition(&expression).map_err(host_error(*line))?;
             run_nodes(if taken { then } else { otherwise }, macros, host, in_loop)
         }
         Node::While {
@@ -325,7 +341,7 @@ fn run_node<H: ControlHost>(
         } => {
             loop {
                 let expression = expand(macros, condition, *line)?;
-                if !host.condition(&expression).map_err(RunError::Host)? {
+                if !host.condition(&expression).map_err(host_error(*line))? {
                     break;
                 }
                 if run_nodes(body, macros, host, true)? == Flow::Break {
@@ -393,7 +409,7 @@ fn foreach_items<H: ControlHost>(
                 "local" => tokenize(macros.get(MacroScope::Local, rest.trim()).unwrap_or("")),
                 "global" => tokenize(macros.get(MacroScope::Global, rest.trim()).unwrap_or("")),
                 "newlist" => tokenize(rest),
-                "varlist" => host.expand_varlist(rest).map_err(RunError::Host)?,
+                "varlist" => host.expand_varlist(rest).map_err(host_error(line))?,
                 "numlist" => numlist(rest, line)?
                     .into_iter()
                     .map(format_number)
@@ -409,7 +425,7 @@ fn foreach_items<H: ControlHost>(
     Ok((variable.to_string(), items))
 }
 
-fn split_word(text: &str) -> (&str, &str) {
+pub(crate) fn split_word(text: &str) -> (&str, &str) {
     let text = text.trim_start();
     match text.find(char::is_whitespace) {
         Some(index) => (&text[..index], text[index..].trim_start()),
@@ -417,7 +433,7 @@ fn split_word(text: &str) -> (&str, &str) {
     }
 }
 
-fn tokenize(text: &str) -> Vec<String> {
+pub(crate) fn tokenize(text: &str) -> Vec<String> {
     let mut items = Vec::new();
     let mut rest = text.trim_start();
     while !rest.is_empty() {

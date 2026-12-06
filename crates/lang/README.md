@@ -33,3 +33,9 @@ Tricky cases whose exact Stata output is not yet known live in `tests/corpus` as
 `parse_expression(text)` parses an expression into an `Expr` tree: numbers, missing values `.` and `.a`–`.z`, string and compound-string literals, variables, `_n`/`_N`, function calls `f(a, b)` and subscripts `x[_n-1]`. Operator order follows Stata's documented order of evaluation: `!` (or `~`), `^`, unary `-`, `* /`, `+ -`, `!= ~= > < >= <=`, `==`, `&`, `|`, each binary level left-associative. Errors are `ExprError`s with a 1-based column.
 
 `tests/corpus/expr_precedence.do` holds `display` cases that discriminate between plausible precedence readings; `expr_precedence.out` holds Stata's output, or `NEEDS_STATA_OUTPUT` until the maintainer runs Stata.
+
+## Do-file runtime
+
+`run_source(session, file, source, host)` scans, parses and runs a do-file on top of `run_program`. It handles `do` and `run` (own local scope, positional arguments in `` `0' ``, `` `1' ``, ...; `run` is quiet), `include` (shares the caller's locals), `exit` (leaves the current file; `exit n` fails with `r(n)`), `error n`, and the `capture`/`quietly`/`noisily` prefixes. `capture` sets `Session::rc` (`_rc`) and continues; any other error stops every running file. A missing extension gets `.do`; a missing file is `r(601)`. Other commands go to the caller's `Host`, which receives a `Context` with the quiet flag and current `_rc`. Errors are `DoError`s holding the innermost file, line and return code; they display as the location and message followed by `r(###);`. `do ..., nostop` and `capture { ... }` blocks are not supported yet.
+
+`tests/corpus/do_runtime.do` (calling `do_runtime_child.do`) awaits Stata's log (`NEEDS_STATA_OUTPUT`).
