@@ -41,7 +41,8 @@ T056,5 Commands,Aggregation and conversion,commands,"collapse (common stats, by(
 T057,5 Commands,Descriptive statistics,commands,"summarize (incl. detail), tabulate oneway and twoway, tabstat.",Numbers match Stata; table layout close to Stata,T051d;T048,M,Sonnet 5.5,todo
 T058,5 Commands,Import and export,commands,"import delimited, export delimited, import excel (calamine).",Corpus files import identically to Stata,T051d,M,Sonnet 5.5,todo
 T059,5 Commands,Scalars and returned results,commands,"assert, scalar, return list, ereturn list, basic matrix commands.",Corpus cases pass,T051d,M,Sonnet 5.5,todo
-T060,6 Estimation,OLS and results store,estimate,"regress via QR decomposition; e() store (b, V, N, r2, etc.); coefficient table in Stata layout.",Coefficients and SEs match Stata to 1e-8 relative on corpus,T051d;T048,L,Opus 5.5,todo
+T060,6 Estimation,OLS and results store,estimate,"regress via QR decomposition; e() store (b, V, N, r2, etc.); coefficient table in Stata layout.",Coefficients and SEs match Stata to 1e-8 relative on corpus,T051d;T048,L,Opus 5.5,done
+T060b,6 Estimation,regress command,commands,"regress depvar indepvars [if] [in] [, noconstant level()] using the OLS engine; ANOVA header block; coefficient table; e() results.",Corpus case regress_basic replays against Stata output,T060;T051d,M,Sonnet 5.5,todo
 T061,6 Estimation,Variance estimators and weights,estimate,"vce(robust) HC1, vce(cluster) with Stata small-sample adjustment; fweight, aweight, pweight.",SEs match Stata to 1e-8 relative,T060,L,Opus 5.5,todo
 T062,6 Estimation,Factor variables and TS operators,estimate,"i., c., #, ## with base levels; tsset/xtset; L. D. F. operators.",Expanded designs and results match Stata,T060,L,Opus 5.5,todo
 T063,6 Estimation,Post-estimation,estimate,"predict (xb, residuals), test, lincom, estimates store/restore.",Results match Stata on corpus,T061,M,Opus 5.5,todo
@@ -51,7 +52,7 @@ T070,7 Compatibility,Command-frequency study,xtask,Script that scans a folder of
 T071,7 Compatibility,Compatibility scorecard,xtask,cargo xtask scorecard runs the corpus and reports pass/fail/unsupported per case and per command.,scorecard/ report updated in CI,T004;T050,M,Sonnet 5.5,done
 T080,8 Ado programs,Program definitions,commands,"program define/drop, args, syntax, marksample, tempvar/tempname/tempfile, ado-path search for .ado files.",A small hand-written ado program runs unmodified,T050;T046,L,Opus 5.5,todo
 T081,8 Ado programs,Community package test set,xtask,Collect a set of pure-ado community packages (no Mata) and add them as corpus cases.,Scorecard lists which packages run,T080;T071,M,Sonnet 5.5,todo
-T090,9 GUI,App shell,apps/gui,"egui app with command window, results, review (history) and variables panes; uses the command registry only.",Typing a command runs it and shows output,T051d,M,Sonnet 5.5,todo
+T090,9 GUI,App shell,apps/gui,"egui app with command window, results, review (history) and variables panes; uses the command registry only.",Typing a command runs it and shows output,T051d,M,Sonnet 5.5,done
 T091,9 GUI,Data browser,apps/gui,Virtualized grid showing value labels and missing values; handles millions of rows.,Scrolls smoothly on a 5M-row file,T090,M,Sonnet 5.5,todo
 T092,9 GUI,Do-file editor,apps/gui,"Editor with syntax highlighting, run selection, run file.",Selected lines run through the same runtime as the CLI,T090,M,Sonnet 5.5,todo
 T093,9 GUI,Portable mode,apps/gui,portable.txt beside the executable keeps settings in a local data folder.,Settings stay beside the binary when the file exists,T090,S,Haiku 5.5,todo
