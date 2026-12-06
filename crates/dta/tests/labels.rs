@@ -24,8 +24,15 @@ fn encode<const N: usize>(order: ByteOrder, big_endian: [u8; N]) -> Vec<u8> {
     bytes
 }
 
-fn padded(text: &str, width: usize) -> Vec<u8> {
-    let mut bytes = text.as_bytes().to_vec();
+fn text_bytes(release: Release, text: &str) -> Vec<u8> {
+    match release {
+        Release::V118 | Release::V119 => text.as_bytes().to_vec(),
+        _ => text.chars().map(|c| c as u8).collect(),
+    }
+}
+
+fn padded(release: Release, text: &str, width: usize) -> Vec<u8> {
+    let mut bytes = text_bytes(release, text);
     bytes.resize(width, 0);
     bytes
 }
@@ -39,9 +46,9 @@ fn name_width(release: Release) -> usize {
 
 fn characteristic_body(release: Release, item: &Characteristic) -> Vec<u8> {
     let width = name_width(release);
-    let mut body = padded(&item.variable, width);
-    body.extend(padded(&item.name, width));
-    body.extend_from_slice(item.text.as_bytes());
+    let mut body = padded(release, &item.variable, width);
+    body.extend(padded(release, &item.name, width));
+    body.extend(text_bytes(release, &item.text));
     body.push(0);
     body
 }
@@ -51,10 +58,10 @@ fn table_body(release: Release, order: ByteOrder, table: &ValueLabelTable) -> Ve
     let mut offsets = Vec::new();
     for (_, label) in &table.entries {
         offsets.push(text.len() as i32);
-        text.extend_from_slice(label.as_bytes());
+        text.extend(text_bytes(release, label));
         text.push(0);
     }
-    let mut body = padded(&table.name, name_width(release));
+    let mut body = padded(release, &table.name, name_width(release));
     body.extend_from_slice(&[0; 3]);
     body.extend(encode(order, (table.entries.len() as i32).to_be_bytes()));
     body.extend(encode(order, (text.len() as i32).to_be_bytes()));
@@ -82,7 +89,7 @@ fn expected_characteristics() -> Vec<Characteristic> {
     };
     vec![
         item("_dta", "note0", "1"),
-        item("_dta", "note1", "first note"),
+        item("_dta", "note1", "first note caf\u{e9}"),
         item("b", "destring", "yes"),
     ]
 }
@@ -96,7 +103,10 @@ fn expected_tables() -> Vec<ValueLabelTable> {
             .collect(),
     };
     vec![
-        table("sex", &[(0, "male"), (1, "female"), (-3, "neg")]),
+        table(
+            "sex",
+            &[(0, "male"), (1, "femme \u{e9}t\u{e9}"), (-3, "n\u{e9}g")],
+        ),
         table("empty", &[]),
     ]
 }
@@ -198,7 +208,7 @@ fn file_bytes(release: Release, order: ByteOrder) -> Vec<u8> {
         bytes.extend(vec![0u8; 81 + 18]);
         bytes.push(251);
     }
-    bytes.extend(padded("b", name_len));
+    bytes.extend(padded(release, "b", name_len));
     let sort_entry = if release == Release::V119 { 4 } else { 2 };
     let joins = [
         ("varnames", "sortlist", sort_entry * 2),
