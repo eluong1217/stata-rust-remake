@@ -77,3 +77,17 @@ fn arbitrary_bytes_do_not_panic() {
         read_everything(&bytes);
     }
 }
+
+#[test]
+fn zero_variable_file_with_a_huge_observation_count_is_rejected() {
+    let mut bytes = vec![113, 1, 1, 0, 0, 0, 60, 60, 60, 33, 60, 60];
+    bytes.resize(118, 0);
+    bytes[39] = 112;
+    bytes[117] = 65;
+    let mut cursor = Cursor::new(bytes);
+    let metadata = read_metadata(&mut cursor).unwrap();
+    assert!(matches!(
+        read_data(&mut cursor, &metadata),
+        Err(opendo_dta::DtaError::ImplausibleObservationCount(_))
+    ));
+}

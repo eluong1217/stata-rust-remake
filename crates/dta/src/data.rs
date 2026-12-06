@@ -15,6 +15,7 @@ pub(crate) const FLOAT_STEP: u32 = 0x0000_0800;
 pub(crate) const DOUBLE_MISSING_BITS: u64 = 0x7fe0_0000_0000_0000;
 pub(crate) const DOUBLE_STEP: u64 = 0x0000_0100_0000_0000;
 const STRL_REF_LEN: usize = 8;
+const MAX_ROWS_WITHOUT_VARIABLES: u64 = 1 << 24;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Missing {
@@ -61,8 +62,12 @@ pub fn read_data<R: Read>(
     } else {
         skip_expansion_fields(reader, order)?;
     }
+    let observations = metadata.header.observation_count;
+    if metadata.variables.is_empty() && observations > MAX_ROWS_WITHOUT_VARIABLES {
+        return Err(DtaError::ImplausibleObservationCount(observations));
+    }
     let mut rows = Vec::new();
-    for _ in 0..metadata.header.observation_count {
+    for _ in 0..observations {
         rows.push(read_row(reader, metadata)?);
     }
     if tagged {

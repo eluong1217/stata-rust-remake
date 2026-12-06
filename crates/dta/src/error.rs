@@ -24,6 +24,8 @@ pub enum DtaError {
     InvalidStrLType(u8),
     #[error("cannot write .dta format {0}; the writer supports 117, 118 and 119")]
     UnsupportedWriteRelease(u16),
+    #[error("{0} observations with no variables is not a plausible .dta file")]
+    ImplausibleObservationCount(u64),
     #[error("{0} observations do not fit in this .dta format")]
     TooManyObservations(usize),
     #[error("{0:?} has characters outside Latin-1, which this .dta format requires")]
