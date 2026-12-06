@@ -52,9 +52,9 @@ Pipeline:
 
 The Mata expression grammar differs from the Stata one, so the `opendo-lang` expression parser is not reused. Operators needed in v1: `'` (postfix transpose), `*` (matrix product), element-wise `:*  :/  :+  :-  :==` etc. with broadcasting, `\` (stack rows), `,` (join columns), `..` and `::` ranges, `& | !`, comparisons. Precedence is written from the public precedence table and checked by display-based corpus tests (as in T044).
 
-Subscripts: `A[i,j]`, `A[i,.]`, `A[.,j]`, `A[(1\3),.]`, and assignment into subscripts. `A[|i,j \ k,l|]` range subscripts are deferred. Out-of-range index gives error 3300.
+Subscripts: `A[i,j]`, `A[i,.]`, `A[.,j]`, `A[(1\3),.]`, and assignment into subscripts. `A[|i,j \ k,l|]` range subscripts are deferred. Out-of-range index gives error 3300 (unverified; needs a Stata 13.1 corpus case).
 
-Statement termination: newline or `;`. `#delimit` is not honored inside Mata blocks.
+Statement termination: newline or `;`. `#delimit` is not honored inside Mata blocks (unverified; needs a Stata 13.1 corpus case).
 
 ## Matrix backend
 
