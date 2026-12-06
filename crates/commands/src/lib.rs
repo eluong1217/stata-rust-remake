@@ -9,11 +9,15 @@ mod merge;
 mod porting;
 mod labels;
 mod reshape;
+mod moments;
 mod select;
 mod sorting;
 mod state;
 mod structural;
 mod support;
+mod summarize;
+mod tabstat;
+mod tabulate;
 
 pub use aggregate::register_aggregation;
 pub use convert::register_conversion;
@@ -28,6 +32,7 @@ pub use reshape::register_reshape;
 pub use sorting::register_sorting;
 pub use state::DataState;
 pub use structural::register_structural;
+pub use summarize::register_statistics;
 
 use opendo_lang::{parse_command, Command, Context, StataError};
 

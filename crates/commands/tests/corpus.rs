@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use opendo_commands::{
     register_describe, register_generation, register_io, register_reshape, register_sorting,
+    register_statistics,
     register_structural, DataState, Registry,
 };
 use opendo_data::{dataset_from_dta, Dataset};
@@ -14,11 +15,11 @@ use opendo_lang::Context;
 type TestResult = Result<(), Box<dyn Error>>;
 
 const PLACEHOLDER: &str = "NEEDS_STATA_OUTPUT";
-const RUNNABLE: [&str; 16] = [
+const RUNNABLE: [&str; 19] = [
     "count", "generate", "gen", "replace", "drop", "keep", "rename", "order", "sort", "gsort",
-    "clear", "use", "save", "describe", "list", "reshape",
+    "clear", "use", "save", "describe", "list", "reshape", "summarize", "tabulate", "tabstat",
 ];
-const NOT_YET: [&str; 3] = ["input", "save", "end"];
+const NOT_YET: [&str; 4] = ["input", "save", "end", "label"];
 
 fn case_dir(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -34,6 +35,7 @@ fn registry() -> Registry<DataState> {
     register_io(&mut registry);
     register_describe(&mut registry);
     register_reshape(&mut registry);
+    register_statistics(&mut registry);
     registry
 }
 
@@ -168,4 +170,9 @@ fn data_use_save_matches_stata() -> TestResult {
 #[test]
 fn reshape_long_wide_matches_stata() -> TestResult {
     replay("reshape_long_wide")
+}
+
+#[test]
+fn descriptive_stats_matches_stata() -> TestResult {
+    replay("descriptive_stats")
 }
