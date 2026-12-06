@@ -5,8 +5,7 @@ use std::path::{Path, PathBuf};
 
 use opendo_commands::{
     register_describe, register_generation, register_io, register_reshape, register_sorting,
-    register_statistics,
-    register_structural, DataState, Registry,
+    register_statistics, register_structural, DataState, Registry,
 };
 use opendo_data::{dataset_from_dta, Dataset};
 use opendo_dta::read_dta;
@@ -16,8 +15,25 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 const PLACEHOLDER: &str = "NEEDS_STATA_OUTPUT";
 const RUNNABLE: [&str; 19] = [
-    "count", "generate", "gen", "replace", "drop", "keep", "rename", "order", "sort", "gsort",
-    "clear", "use", "save", "describe", "list", "reshape", "summarize", "tabulate", "tabstat",
+    "count",
+    "generate",
+    "gen",
+    "replace",
+    "drop",
+    "keep",
+    "rename",
+    "order",
+    "sort",
+    "gsort",
+    "clear",
+    "use",
+    "save",
+    "describe",
+    "list",
+    "reshape",
+    "summarize",
+    "tabulate",
+    "tabstat",
 ];
 const NOT_YET: [&str; 4] = ["input", "save", "end", "label"];
 
