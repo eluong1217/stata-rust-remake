@@ -18,7 +18,7 @@ pub enum DtaError {
     InvalidVariableType(u16),
     #[error("sort order refers to variable {0}, which does not exist")]
     InvalidSortOrder(u32),
-    #[error("file ended before the .dta metadata was complete")]
+    #[error("file ended before the .dta contents were complete")]
     Truncated,
     #[error("I/O error while reading .dta header: {0}")]
     Io(std::io::Error),

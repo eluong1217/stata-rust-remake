@@ -9,3 +9,8 @@ count, and raw dataset label and timestamp bytes. Other releases return `DtaErro
 `read_metadata` continues past the header and reads variable types, names, sort order, display
 formats, value label names and variable labels, plus the decoded dataset label and timestamp.
 Reading stops before the characteristics (tagged files) or expansion fields (old binary files).
+
+`read_data` continues from there: it skips characteristics or expansion fields and returns one
+`Vec<Value>` per observation. Numeric values decode to `Value::Number` or `Value::Missing` (`.` and
+`.a`-`.z`, from the spec's per-type sentinels); `str#` decodes to `Value::Str`; strL cells are kept as
+the raw 8-byte `Value::StrL` reference for the strL reader.

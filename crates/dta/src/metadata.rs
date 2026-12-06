@@ -137,7 +137,7 @@ fn section_close<R: Read>(reader: &mut R, tagged: bool, name: &str) -> Result<()
     Ok(())
 }
 
-fn expect_tag<R: Read>(reader: &mut R, expected: &str) -> Result<(), DtaError> {
+pub(crate) fn expect_tag<R: Read>(reader: &mut R, expected: &str) -> Result<(), DtaError> {
     let found = read_vec(reader, expected.len())?;
     if found == expected.as_bytes() {
         Ok(())
@@ -244,7 +244,7 @@ fn read_sort_order<R: Read>(
     Ok(sort_order)
 }
 
-fn decode_text(release: Release, field: &[u8]) -> String {
+pub(crate) fn decode_text(release: Release, field: &[u8]) -> String {
     let end = field.iter().position(|&b| b == 0).unwrap_or(field.len());
     let text = &field[..end];
     match release {
