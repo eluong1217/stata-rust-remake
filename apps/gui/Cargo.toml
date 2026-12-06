@@ -6,3 +6,7 @@ license.workspace = true
 description = "opendo gui app"
 
 [dependencies]
+opendo-commands = { path = "../../crates/commands" }
+opendo-data = { path = "../../crates/data" }
+opendo-lang = { path = "../../crates/lang" }
+eframe = "0.31"
