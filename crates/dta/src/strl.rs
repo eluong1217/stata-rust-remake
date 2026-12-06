@@ -9,8 +9,8 @@ use crate::metadata::{decode_text, expect_tag, Metadata};
 const GSO_MAGIC: &[u8; 3] = b"GSO";
 const GSO_BINARY: u8 = 129;
 const GSO_TEXT: u8 = 130;
-const V118_VARIABLE_BITS: u32 = 16;
-const V119_VARIABLE_BITS: u32 = 24;
+const V118_VARIABLE_BYTES: usize = 2;
+const V119_VARIABLE_BYTES: usize = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StrL {
@@ -51,19 +51,20 @@ fn split_reference(release: Release, order: ByteOrder, reference: &[u8; 8]) -> (
             ByteOrder::Lsf => u32::from_le_bytes(word),
         }
     };
-    let packed = |variable_bits: u32| {
-        let raw = match order {
-            ByteOrder::Msf => u64::from_be_bytes(*reference),
-            ByteOrder::Lsf => u64::from_le_bytes(*reference),
-        };
-        (
-            (raw & ((1 << variable_bits) - 1)) as u32,
-            raw >> variable_bits,
-        )
+    let unsigned = |bytes: &[u8]| {
+        let fold = |total: u64, &byte: &u8| total << 8 | u64::from(byte);
+        match order {
+            ByteOrder::Msf => bytes.iter().fold(0, fold),
+            ByteOrder::Lsf => bytes.iter().rev().fold(0, fold),
+        }
+    };
+    let split = |variable_bytes: usize| {
+        let (variable, observation) = reference.split_at(variable_bytes);
+        (unsigned(variable) as u32, unsigned(observation))
     };
     match release {
-        Release::V118 => packed(V118_VARIABLE_BITS),
-        Release::V119 => packed(V119_VARIABLE_BITS),
+        Release::V118 => split(V118_VARIABLE_BYTES),
+        Release::V119 => split(V119_VARIABLE_BYTES),
         _ => (word(&reference[..4]), u64::from(word(&reference[4..]))),
     }
 }

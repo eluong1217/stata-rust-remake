@@ -206,12 +206,10 @@ fn read_table<R: Read>(
     release: Release,
 ) -> Result<ValueLabelTable, DtaError> {
     let len = read_u32(reader, order)? as usize;
+    let name = decode_text(release, &read_vec(reader, name_len(release))?);
+    read_vec(reader, LABEL_NAME_PADDING)?;
     let body = read_vec(reader, len)?;
-    let width = name_len(release);
-    let name = decode_text(release, body.get(..width).ok_or(DtaError::Truncated)?);
-    let mut table = body
-        .get(width + LABEL_NAME_PADDING..)
-        .ok_or(DtaError::Truncated)?;
+    let mut table = body.as_slice();
     let count = read_count(&mut table, order)?;
     let text_len = read_count(&mut table, order)?;
     let offsets = read_i32s(&mut table, order, count)?;

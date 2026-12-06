@@ -19,12 +19,19 @@ the raw 8-byte `Value::StrL` reference for the strL reader.
 into a `StrLs` table; older formats yield an empty table and consume nothing. `StrLs::resolve`
 maps a `Value::StrL` reference to `StrL::Text` (ASCII blocks, type 130) or `StrL::Binary`
 (type 129). Reference (0, 0) resolves to the empty string. Format 117 references are a 4-byte
-variable and 4-byte observation; 118 packs 2 + 6 bytes and 119 packs 3 + 5 bytes into one
-integer in file byte order (low bits are the variable number).
+variable and 4-byte observation; 118 stores a 2-byte variable then a 6-byte observation and 119 a
+3-byte variable then a 5-byte observation, each in file byte order.
 `read_characteristics` and `read_value_labels` take any `Read + Seek` and rewind it themselves. They return the
 characteristics (`_dta` notes and per-variable chars) and the value label tables (`label define` entries in file
 order). Tagged files locate the value labels through the `<map>` offsets; old binary files skip the data rows by
 computing the row width.
+
+`read_dta` reads a whole file into a `DtaFile` (metadata, rows, characteristics, value labels), with strL cells
+resolved to `Value::Str` (text) or `Value::Binary`. `write_dta` writes a `DtaFile` as format 118 or 119 in either
+byte order, including value labels, characteristics, strLs (one GSO block per strL cell) and extended
+missing values. Values that would not read back unchanged (out-of-range integers, overlong strings or names,
+mismatched cell types) return typed errors instead of being truncated. Value-label `<lbl>` lengths count only
+the table, as the spec defines; the reader follows the same layout.
 
 Robustness: `crates/dta/tests/robustness.rs` truncates and mutates the corpus `.dta` files and feeds random bytes
 to every reader, which must return errors and never panic. The libFuzzer target lives in `fuzz/` (outside the

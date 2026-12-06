@@ -9,8 +9,8 @@ T012,1 DTA,Data section and missing values,dta,Read byte/int/long/float/double a
 T013,1 DTA,strL support,dta,"Read strL (GSO) blocks in formats 117+, binary and ASCII strLs.",strL corpus file reads correctly,T012,M,Sonnet 5.5,done
 T014,1 DTA,Value labels and characteristics,dta,Read value label tables and characteristics (chars/notes).,Labels and notes match Stata label list and notes output,T012,M,Sonnet 5.5,done
 T015,1 DTA,Text encoding,dta,"Latin-1 for formats below 118, UTF-8 for 118 and later.",Non-ASCII labels decode correctly in both eras,T012,S,Sonnet 5.5,done
-T016,1 DTA,Writer,dta,"Write formats 118 and 119 including labels, strL, extended missing.",Round trip read-write-read is lossless; files written open in real Stata,T013;T014;T015,L,Opus 5.5,todo
-T017,1 DTA,Fuzzing and robustness,dta,"cargo-fuzz target on the reader; malformed files return errors, never panic.",Fuzzer runs 10 minutes without panics,T012,S,Sonnet 5.5,done
+T016,1 DTA,Writer,dta,"Write formats 118 and 119 including labels, strL, extended missing.",Round trip read-write-read is lossless; files written open in real Stata,T013;T014;T015,L,Opus 5.5,done
+T017,1 DTA,Fuzzing and robustness,dta,"cargo-fuzz target on the reader; malformed files return errors, never panic.",Fuzzer runs 10 minutes without panics,T012,S,Sonnet 5.5,blocked
 T020,2 Data,Dataset model,data,"Arrow-backed dataset: variables with Stata storage types, formats, labels, notes, chars, sort state.",Unit tests for add/drop/rename variable and type queries,T001,L,Opus 5.5,done
 T021,2 Data,Missing value semantics,data,"Ordering . < .a < ... < .z, all greater than any number; comparisons and sorting follow Stata rules.",Property tests for ordering; sort matches Stata on corpus,T020,M,Opus 5.5,done
 T022,2 Data,Frames and preserve/restore,data,Multiple named frames; preserve/restore via copy-on-write Arrow buffers.,preserve on a 10M-row dataset is near-instant; restore is exact,T020,M,Sonnet 5.5,done

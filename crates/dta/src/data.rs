@@ -7,13 +7,13 @@ use crate::header::{ByteOrder, Layout, Release};
 use crate::metadata::{decode_text, expect_tag, Metadata, VarType};
 
 const EXTENDED_CODES: u8 = 26;
-const BYTE_MISSING: i8 = 101;
-const INT_MISSING: i16 = 32741;
-const LONG_MISSING: i32 = 2_147_483_621;
-const FLOAT_MISSING_BITS: u32 = 0x7f00_0000;
-const FLOAT_STEP: u32 = 0x0000_0800;
-const DOUBLE_MISSING_BITS: u64 = 0x7fe0_0000_0000_0000;
-const DOUBLE_STEP: u64 = 0x0000_0100_0000_0000;
+pub(crate) const BYTE_MISSING: i8 = 101;
+pub(crate) const INT_MISSING: i16 = 32741;
+pub(crate) const LONG_MISSING: i32 = 2_147_483_621;
+pub(crate) const FLOAT_MISSING_BITS: u32 = 0x7f00_0000;
+pub(crate) const FLOAT_STEP: u32 = 0x0000_0800;
+pub(crate) const DOUBLE_MISSING_BITS: u64 = 0x7fe0_0000_0000_0000;
+pub(crate) const DOUBLE_STEP: u64 = 0x0000_0100_0000_0000;
 const STRL_REF_LEN: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -46,6 +46,7 @@ pub enum Value {
     Missing(Missing),
     Str(String),
     StrL([u8; STRL_REF_LEN]),
+    Binary(Vec<u8>),
 }
 
 pub fn read_data<R: Read>(
