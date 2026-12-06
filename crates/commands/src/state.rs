@@ -1,3 +1,4 @@
+use std::any::Any;
 use std::path::PathBuf;
 
 use opendo_data::Dataset;
@@ -13,6 +14,7 @@ pub struct DataState {
     pub source: Option<String>,
     pub timestamp: String,
     pub results: Results,
+    pub estimates: Option<Box<dyn Any>>,
 }
 
 impl DataState {

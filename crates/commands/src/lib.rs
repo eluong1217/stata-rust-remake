@@ -35,6 +35,7 @@ pub use porting::register_porting;
 pub use reshape::register_reshape;
 pub use results::{Matrix, Results, ReturnStore, Value};
 pub use scalar::register_results;
+pub use select::{eval_error, resolve_names, selected_rows};
 pub use sorting::register_sorting;
 pub use state::DataState;
 pub use structural::register_structural;

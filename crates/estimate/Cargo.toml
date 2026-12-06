@@ -7,3 +7,11 @@ description = "opendo estimate crate"
 
 [dependencies]
 thiserror = "2.0.21"
+opendo-commands = { path = "../commands" }
+opendo-data = { path = "../data" }
+opendo-eval = { path = "../eval" }
+opendo-lang = { path = "../lang" }
+
+[dev-dependencies]
+arrow-array = "60.2.0"
+opendo-dta = { path = "../dta" }
