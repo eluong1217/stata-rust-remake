@@ -675,6 +675,9 @@ version = "0.1.0"
 [[package]]
 name = "opendo-commands"
 version = "0.1.0"
+dependencies = [
+ "opendo-lang",
+]
 
 [[package]]
 name = "opendo-data"
