@@ -2644,7 +2644,7 @@ dependencies = [
 name = "opendo-estimate"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
