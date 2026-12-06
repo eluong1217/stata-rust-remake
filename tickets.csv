@@ -48,7 +48,7 @@ T063,6 Estimation,Post-estimation,estimate,"predict (xb, residuals), test, linco
 T064,6 Estimation,Maximum likelihood models,estimate,Shared Newton-Raphson ML framework; logit and probit.,"Coefficients, SEs and log likelihood match Stata",T061,L,Opus 5.5,todo
 T065,6 Estimation,Panel models,estimate,"xtreg fe and re, areg.",Results match Stata on corpus,T062;T061,L,Opus 5.5,todo
 T070,7 Compatibility,Command-frequency study,xtask,Script that scans a folder of public replication do-files and ranks commands and options by frequency.,Report generated as markdown; used to reprioritize ROADMAP.md,T042,S,Sonnet 5.5,done
-T071,7 Compatibility,Compatibility scorecard,xtask,cargo xtask scorecard runs the corpus and reports pass/fail/unsupported per case and per command.,scorecard/ report updated in CI,T004;T050,M,Sonnet 5.5,todo
+T071,7 Compatibility,Compatibility scorecard,xtask,cargo xtask scorecard runs the corpus and reports pass/fail/unsupported per case and per command.,scorecard/ report updated in CI,T004;T050,M,Sonnet 5.5,done
 T080,8 Ado programs,Program definitions,commands,"program define/drop, args, syntax, marksample, tempvar/tempname/tempfile, ado-path search for .ado files.",A small hand-written ado program runs unmodified,T050;T046,L,Opus 5.5,todo
 T081,8 Ado programs,Community package test set,xtask,Collect a set of pure-ado community packages (no Mata) and add them as corpus cases.,Scorecard lists which packages run,T080;T071,M,Sonnet 5.5,todo
 T090,9 GUI,App shell,apps/gui,"egui app with command window, results, review (history) and variables panes; uses the command registry only.",Typing a command runs it and shows output,T051d,M,Sonnet 5.5,todo
