@@ -1,7 +1,10 @@
 use opendo_data::Dataset;
 use opendo_lang::{Command, Context, StataError};
 
-use crate::select::{data_error, has_row_selection, resolve_names, selected_rows};
+use crate::select::{
+    data_error, has_arguments, has_row_selection, invalid_syntax, option, resolve_names,
+    selected_rows, varlist_required,
+};
 use crate::state::DataState;
 use crate::{Registry, StataCommand};
 
@@ -12,26 +15,6 @@ pub fn register_structural(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Keep));
     registry.register(Box::new(Rename));
     registry.register(Box::new(Order));
-}
-
-fn varlist_required() -> StataError {
-    StataError::new(100, "varlist required")
-}
-
-fn invalid_syntax() -> StataError {
-    StataError::new(198, "invalid syntax")
-}
-
-fn has_arguments(command: &Command) -> bool {
-    !command.arguments.trim().is_empty()
-}
-
-fn option<'a>(command: &'a Command, name: &str) -> Option<&'a Option<String>> {
-    command
-        .options
-        .iter()
-        .find(|candidate| candidate.name == name)
-        .map(|candidate| &candidate.argument)
 }
 
 fn retain_and_report(

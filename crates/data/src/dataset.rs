@@ -164,6 +164,49 @@ impl Dataset {
         Ok(())
     }
 
+    pub fn permute_rows(&mut self, order: &[usize]) -> Result<(), DataError> {
+        let mut seen = vec![false; self.n_obs];
+        for &row in order {
+            match seen.get_mut(row) {
+                Some(slot) if !*slot => *slot = true,
+                _ => return Err(DataError::Internal("row order is not a permutation".into())),
+            }
+        }
+        if order.len() != self.n_obs {
+            return Err(DataError::Internal("row order is not a permutation".into()));
+        }
+        let rows: UInt64Array = order.iter().map(|&row| Some(row as u64)).collect();
+        self.columns = self
+            .columns
+            .iter()
+            .map(|column| take(column.as_ref(), &rows, None))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| DataError::Internal(error.to_string()))?;
+        self.sorted_by.clear();
+        Ok(())
+    }
+
+    pub fn replace_column(
+        &mut self,
+        name: &str,
+        storage_type: StorageType,
+        data: ArrayRef,
+    ) -> Result<(), DataError> {
+        let index = self.require_position(name)?;
+        if data.len() != self.n_obs {
+            return Err(DataError::LengthMismatch {
+                name: name.to_string(),
+                expected: self.n_obs,
+                actual: data.len(),
+            });
+        }
+        check_column_type(name, storage_type, &data)?;
+        self.variables[index].set_storage_type(storage_type);
+        self.columns[index] = data;
+        self.truncate_sort_at(name);
+        Ok(())
+    }
+
     pub fn reorder_variables(&mut self, order: &[&str]) -> Result<(), DataError> {
         let mut positions = Vec::with_capacity(order.len());
         for name in order {
@@ -433,6 +476,38 @@ mod tests {
         let name = name.as_any().downcast_ref::<StringArray>().unwrap();
         assert_eq!(name.iter().collect::<Vec<_>>(), [Some("a"), Some("ccc")]);
         assert!(ds.retain_rows(&[true]).is_err());
+    }
+
+    #[test]
+    fn permute_rows_reorders_every_column() {
+        let mut ds = sample();
+        ds.set_sorted_by(&["id"]).unwrap();
+        ds.permute_rows(&[2, 0, 1]).unwrap();
+        let name = ds.column("name").unwrap();
+        let name = name.as_any().downcast_ref::<StringArray>().unwrap();
+        assert_eq!(
+            name.iter().collect::<Vec<_>>(),
+            [Some("ccc"), Some("a"), Some("bb")]
+        );
+        assert!(ds.sorted_by().is_empty());
+        assert!(ds.permute_rows(&[0, 0, 1]).is_err());
+        assert!(ds.permute_rows(&[0, 1]).is_err());
+        assert!(ds.permute_rows(&[0, 1, 3]).is_err());
+    }
+
+    #[test]
+    fn replace_column_changes_type_and_default_format() {
+        let mut ds = sample();
+        ds.replace_column(
+            "id",
+            StorageType::Int,
+            Arc::new(Int16Array::from(vec![1, 2, 300])),
+        )
+        .unwrap();
+        assert_eq!(ds.storage_type("id").unwrap(), StorageType::Int);
+        assert_eq!(ds.variable("id").unwrap().format(), "%8.0g");
+        let wrong = ds.replace_column("id", StorageType::Int, bytes(&[1, 2, 3]));
+        assert!(matches!(wrong, Err(DataError::TypeMismatch { .. })));
     }
 
     #[test]

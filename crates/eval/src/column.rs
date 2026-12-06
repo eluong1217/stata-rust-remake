@@ -23,6 +23,29 @@ impl Column {
         self.len() == 0
     }
 
+    pub fn default_storage(&self) -> StorageType {
+        match self {
+            Column::Numeric(_) => StorageType::Float,
+            Column::Text(values) => string_storage(values, 1),
+        }
+    }
+
+    pub fn storage_to_hold(&self, current: StorageType) -> StorageType {
+        match self {
+            Column::Numeric(_) if current.is_floating() => current,
+            Column::Numeric(values) => PROMOTION_ORDER
+                .iter()
+                .skip_while(|candidate| **candidate != current)
+                .copied()
+                .find(|candidate| values.iter().all(|value| fit(*value, *candidate) == *value))
+                .unwrap_or(current),
+            Column::Text(values) => match current {
+                StorageType::Str(width) => string_storage(values, usize::from(width)),
+                other => other,
+            },
+        }
+    }
+
     pub fn into_array(self, storage_type: StorageType) -> Result<ArrayRef, EvalError> {
         match (self, storage_type) {
             (Column::Text(values), StorageType::Str(width)) => {
@@ -41,6 +64,29 @@ impl Column {
             _ => Err(EvalError::TypeMismatch),
         }
     }
+}
+
+const PROMOTION_ORDER: [StorageType; 5] = [
+    StorageType::Byte,
+    StorageType::Int,
+    StorageType::Long,
+    StorageType::Float,
+    StorageType::Double,
+];
+
+const MAX_FIXED_STR: usize = 2045;
+
+fn string_storage(values: &[String], minimum: usize) -> StorageType {
+    let width = values
+        .iter()
+        .map(String::len)
+        .max()
+        .unwrap_or(0)
+        .max(minimum);
+    u16::try_from(width)
+        .ok()
+        .filter(|&width| usize::from(width) <= MAX_FIXED_STR)
+        .map_or(StorageType::StrL, StorageType::Str)
 }
 
 pub(crate) fn system_missing() -> NumericValue {

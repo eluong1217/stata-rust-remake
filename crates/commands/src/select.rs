@@ -72,3 +72,42 @@ fn observation(text: &str, n_obs: usize) -> Option<usize> {
         }
     }
 }
+
+pub(crate) fn varlist_required() -> StataError {
+    StataError::new(100, "varlist required")
+}
+
+pub(crate) fn invalid_syntax() -> StataError {
+    StataError::new(198, "invalid syntax")
+}
+
+pub(crate) fn has_arguments(command: &Command) -> bool {
+    !command.arguments.trim().is_empty()
+}
+
+pub(crate) fn option<'a>(command: &'a Command, name: &str) -> Option<&'a Option<String>> {
+    command
+        .options
+        .iter()
+        .find(|candidate| candidate.name == name)
+        .map(|candidate| &candidate.argument)
+}
+
+pub(crate) fn reject_options(command: &Command, allowed: &[&str]) -> Result<(), StataError> {
+    match command
+        .options
+        .iter()
+        .find(|candidate| !allowed.contains(&candidate.name.as_str()))
+    {
+        Some(unknown) => Err(StataError::new(
+            198,
+            format!("option {} not allowed", unknown.name),
+        )),
+        None => Ok(()),
+    }
+}
+
+pub(crate) fn plural(count: usize, singular: &str, plural: &str) -> String {
+    let noun = if count == 1 { singular } else { plural };
+    format!("{count} {noun}")
+}

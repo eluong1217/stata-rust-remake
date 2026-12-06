@@ -22,6 +22,6 @@ pub use missing::{
 };
 pub use name::{validate_name, MAX_NAME_LEN};
 pub use parquet_io::{read_parquet, write_parquet};
-pub use sort::sort_order;
+pub use sort::{gsort_order, sort_order, SortKeySpec};
 pub use storage::{StorageType, MAX_STR_LEN};
 pub use variable::Variable;

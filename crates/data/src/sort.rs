@@ -40,6 +40,62 @@ fn large_string_at(array: &LargeStringArray, row: usize) -> &str {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct SortKeySpec<'a> {
+    pub name: &'a str,
+    pub descending: bool,
+}
+
+impl SortKey<'_> {
+    fn is_missing(&self, row: usize) -> bool {
+        match self {
+            SortKey::Numeric(column) => column.value(row).is_missing(),
+            _ => false,
+        }
+    }
+
+    fn compare_directed(
+        &self,
+        left: usize,
+        right: usize,
+        descending: bool,
+        missing_first: bool,
+    ) -> Ordering {
+        let natural = self.compare(left, right);
+        if !descending {
+            return natural;
+        }
+        match (self.is_missing(left), self.is_missing(right)) {
+            (false, false) => natural.reverse(),
+            (true, true) => natural,
+            (true, false) if missing_first => Ordering::Less,
+            (true, false) => Ordering::Greater,
+            (false, true) if missing_first => Ordering::Greater,
+            (false, true) => Ordering::Less,
+        }
+    }
+}
+
+pub fn gsort_order(
+    dataset: &Dataset,
+    keys: &[SortKeySpec],
+    missing_first: bool,
+) -> Result<Vec<usize>, DataError> {
+    let sort_keys = keys
+        .iter()
+        .map(|spec| sort_key(dataset, spec.name).map(|key| (key, spec.descending)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut order: Vec<usize> = (0..dataset.n_obs()).collect();
+    order.sort_by(|&left, &right| {
+        sort_keys
+            .iter()
+            .fold(Ordering::Equal, |ordering, (key, descending)| {
+                ordering.then_with(|| key.compare_directed(left, right, *descending, missing_first))
+            })
+    });
+    Ok(order)
+}
+
 pub fn sort_order(dataset: &Dataset, keys: &[&str]) -> Result<Vec<usize>, DataError> {
     let sort_keys = keys
         .iter()
@@ -110,6 +166,32 @@ mod tests {
         assert_eq!(
             sort_order(&dataset(), &["s"]).unwrap(),
             [1, 4, 3, 2, 5, 6, 0]
+        );
+    }
+
+    fn spec(name: &str, descending: bool) -> SortKeySpec<'_> {
+        SortKeySpec { name, descending }
+    }
+
+    #[test]
+    fn descending_puts_missing_last_unless_requested() {
+        let keys = [spec("x", true)];
+        assert_eq!(
+            gsort_order(&dataset(), &keys, false).unwrap(),
+            [1, 5, 3, 2, 6, 4, 0]
+        );
+        assert_eq!(
+            gsort_order(&dataset(), &keys, true).unwrap(),
+            [2, 6, 4, 0, 1, 5, 3]
+        );
+    }
+
+    #[test]
+    fn gsort_mixes_directions_and_keeps_ties_stable() {
+        let keys = [spec("s", false), spec("x", true)];
+        assert_eq!(
+            gsort_order(&dataset(), &keys, false).unwrap(),
+            [1, 4, 3, 5, 2, 6, 0]
         );
     }
 
