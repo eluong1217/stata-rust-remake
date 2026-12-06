@@ -2791,6 +2791,7 @@ dependencies = [
  "eframe",
  "opendo-commands",
  "opendo-data",
+ "opendo-eval",
  "opendo-lang",
  "opendo-output",
 ]
