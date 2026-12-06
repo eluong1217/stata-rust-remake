@@ -1,1 +1,105 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/data_merge_append/expected.l
+> og
+  log type:  text
+ opened on:   6 Dec 2026, 14:07:33
+
+. clear
+
+. input byte id float price str5 name
+
+           id      price       name
+  1.   1   1.5   "a"
+  2.   2   .     "b"
+  3.   3   0     "c"
+  4.   4   4.5   "d"
+  5. end
+
+. save master, replace
+(note: file master.dta not found)
+file master.dta saved
+
+. clear
+
+. input byte id float qty
+
+           id        qty
+  1.   2   20
+  2.   4   40
+  3.   5   50
+  4.   5   51
+  5. end
+
+. save using_dup, replace
+(note: file using_dup.dta not found)
+file using_dup.dta saved
+
+. clear
+
+. input byte id float qty
+
+           id        qty
+  1.   2   20
+  2.   4   40
+  3.   5   50
+  4. end
+
+. save using, replace
+(note: file using.dta not found)
+file using.dta saved
+
+. use master, clear
+
+. merge 1:1 id using using
+
+    Result                           # of obs.
+    -----------------------------------------
+    not matched                             3
+        from master                         2  (_merge==1)
+        from using                          1  (_merge==2)
+
+    matched                                 2  (_merge==3)
+    -----------------------------------------
+
+. list
+
+     +-------------------------------------------+
+     | id   price   name   qty            _merge |
+     |-------------------------------------------|
+  1. |  1     1.5      a     .   master only (1) |
+  2. |  2       .      b    20       matched (3) |
+  3. |  3       0      c     .   master only (1) |
+  4. |  4     4.5      d    40       matched (3) |
+  5. |  5       .           50    using only (2) |
+     +-------------------------------------------+
+
+. use master, clear
+
+. merge 1:1 id using using, keep(match) gen(flag) noreport
+
+. list
+
+     +---------------------------------------+
+     | id   price   name   qty          flag |
+     |---------------------------------------|
+  1. |  2       .      b    20   matched (3) |
+  2. |  4     4.5      d    40   matched (3) |
+     +---------------------------------------+
+
+. use master, clear
+
+. capture noisily merge 1:1 id using using, assert(match)
+merge:  after merge, not all observations matched
+        (merged result left in memory)
+
+. use master, clear
+
+. capture noisily merge 1:1 id using using_dup
+variable id does not uniquely identify observations in the using data
+
+. merge m:1 id using using_dup, keepusing(qty) nogenerate
+variable id does not uniquely identify observations in the using data
+r(459);
+
+end of do-file

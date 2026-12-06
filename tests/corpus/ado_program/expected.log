@@ -1,1 +1,70 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/ado_program/expected.log
+  log type:  text
+ opened on:   6 Dec 2026, 14:07:33
+
+. clear
+
+. input byte id float x
+
+           id          x
+  1. 1 5
+  2. 2 -2
+  3. 3 .
+  4. 4 3
+  5. end
+
+. save input, replace
+file input.dta saved
+
+. 
+. use input, clear
+
+. capture program drop markpos
+
+. program define markpos
+  1.     version 13
+  2.     syntax varname [if] [in], GENerate(name) [Cutoff(real 0)]
+  3.     marksample touse
+  4.     tempvar flag
+  5.     quietly generate byte `flag' = `varlist' > `cutoff' if `touse'
+  6.     quietly generate byte `generate' = `flag'
+  7. end
+
+. markpos x if id > 1, gen(res)
+
+. markpos x, generate(all) cutoff(4)
+
+. capture markpos
+
+. display _rc
+100
+
+. capture markpos x, generate(z) bogus
+
+. display _rc
+198
+
+. capture markpos x, generate(z) cutoff(abc)
+
+. display _rc
+198
+
+. capture program drop markpos
+
+. capture program drop markpos
+
+. display _rc
+111
+
+. capture markpos x, generate(z)
+
+. display _rc
+199
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

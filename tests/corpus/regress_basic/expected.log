@@ -1,1 +1,13 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/regress_basic/expected.log
+  log type:  text
+ opened on:   6 Dec 2026, 14:07:33
+
+. clear
+
+. use input
+file input.dta not Stata format
+r(610);
+
+end of do-file

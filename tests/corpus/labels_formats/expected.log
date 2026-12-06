@@ -1,1 +1,87 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/labels_formats/expected.log
+  log type:  text
+ opened on:   6 Dec 2026, 14:07:33
+
+. clear
+
+. input byte id float price str5 name
+
+           id      price       name
+  1.   1   1.5   "a"
+  2.   2   .     "b"
+  3.   3   0     "c"
+  4. end
+
+. save input, replace
+file input.dta saved
+
+. 
+. use input, clear
+
+. label variable price "Price in dollars"
+
+. label define lbl 1 "one" 2 "two"
+
+. capture noisily label define lbl 3 "three"
+label lbl already defined
+
+. label define lbl 3 "three", add
+
+. label define lbl 2 "TWO", modify
+
+. label values id lbl
+
+. label list lbl
+lbl:
+           1 one
+           2 TWO
+           3 three
+
+. format price %9.2f
+
+. format name %-8s
+
+. capture noisily format price %9.0q
+invalid %format
+
+. notes: dataset note
+
+. notes price: price note
+
+. notes
+
+_dta:
+  1.  dataset note
+
+price:
+  1.  price note
+
+. describe
+
+Contains data from input.dta
+  obs:             3                          
+ vars:             3                          6 Dec 2026 14:07
+ size:            30                          (_dta has notes)
+-------------------------------------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+-------------------------------------------------------------------------------------------------------------------
+id              byte    %8.0g      lbl        
+price           float   %9.2f               * Price in dollars
+name            str5    %-8s                  
+                                            * indicated variables have notes
+-------------------------------------------------------------------------------------------------------------------
+Sorted by:  
+
+. label drop lbl
+
+. capture noisily label list lbl
+value label lbl not found
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

@@ -1,1 +1,129 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/reshape_long_wide/expected.l
+> og
+  log type:  text
+ opened on:   6 Dec 2026, 14:07:33
+
+. clear
+
+. input byte id str1 sex float inc1 float inc2 float inc3
+
+           id        sex       inc1       inc2       inc3
+  1.   1 "m" 10 11 12
+  2.   2 "f" 20 .  22
+  3.   3 "m" 30 31 32
+  4. end
+
+. save input, replace
+file input.dta saved
+
+. 
+. use input, clear
+
+. reshape long inc, i(id) j(year)
+(note: j = 1 2 3)
+
+Data                               wide   ->   long
+-----------------------------------------------------------------------------
+Number of obs.                        3   ->       9
+Number of variables                   5   ->       4
+j variable (3 values)                     ->   year
+xij variables:
+                         inc1 inc2 inc3   ->   inc
+-----------------------------------------------------------------------------
+
+. list
+
+     +-----------------------+
+     | id   year   sex   inc |
+     |-----------------------|
+  1. |  1      1     m    10 |
+  2. |  1      2     m    11 |
+  3. |  1      3     m    12 |
+  4. |  2      1     f    20 |
+  5. |  2      2     f     . |
+     |-----------------------|
+  6. |  2      3     f    22 |
+  7. |  3      1     m    30 |
+  8. |  3      2     m    31 |
+  9. |  3      3     m    32 |
+     +-----------------------+
+
+. reshape wide inc, i(id) j(year)
+(note: j = 1 2 3)
+
+Data                               long   ->   wide
+-----------------------------------------------------------------------------
+Number of obs.                        9   ->       3
+Number of variables                   4   ->       5
+j variable (3 values)              year   ->   (dropped)
+xij variables:
+                                    inc   ->   inc1 inc2 inc3
+-----------------------------------------------------------------------------
+
+. list
+
+     +-------------------------------+
+     | id   inc1   inc2   inc3   sex |
+     |-------------------------------|
+  1. |  1     10     11     12     m |
+  2. |  2     20      .     22     f |
+  3. |  3     30     31     32     m |
+     +-------------------------------+
+
+. 
+. use input, clear
+
+. rename inc1 incA
+
+. rename inc2 incB
+
+. rename inc3 incC
+
+. reshape long inc, i(id) j(period) string
+(note: j = A B C)
+
+Data                               wide   ->   long
+-----------------------------------------------------------------------------
+Number of obs.                        3   ->       9
+Number of variables                   5   ->       4
+j variable (3 values)                     ->   period
+xij variables:
+                         incA incB incC   ->   inc
+-----------------------------------------------------------------------------
+
+. list
+
+     +-------------------------+
+     | id   period   sex   inc |
+     |-------------------------|
+  1. |  1        A     m    10 |
+  2. |  1        B     m    11 |
+  3. |  1        C     m    12 |
+  4. |  2        A     f    20 |
+  5. |  2        B     f     . |
+     |-------------------------|
+  6. |  2        C     f    22 |
+  7. |  3        A     m    30 |
+  8. |  3        B     m    31 |
+  9. |  3        C     m    32 |
+     +-------------------------+
+
+. reshape wide inc, i(id) j(period) string
+(note: j = A B C)
+
+Data                               long   ->   wide
+-----------------------------------------------------------------------------
+Number of obs.                        9   ->       3
+Number of variables                   4   ->       5
+j variable (3 values)            period   ->   (dropped)
+xij variables:
+                                    inc   ->   incA incB incC
+-----------------------------------------------------------------------------
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

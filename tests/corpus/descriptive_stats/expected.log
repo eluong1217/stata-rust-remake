@@ -1,1 +1,167 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/descriptive_stats/expected.l
+> og
+  log type:  text
+ opened on:   6 Dec 2026, 14:07:33
+
+. clear
+
+. input byte g float x str1 s
+
+            g          x          s
+  1.   1   1.5   "a"
+  2.   1   2     "b"
+  3.   2   3     "a"
+  4.   2   4.25  "a"
+  5.   2   .     "b"
+  6.   .   6     "b"
+  7. end
+
+. label variable g "Group"
+
+. label define gl 1 "one" 2 "two"
+
+. label values g gl
+
+. save input, replace
+file input.dta saved
+
+. 
+. use input, clear
+
+. summarize
+
+    Variable |       Obs        Mean    Std. Dev.       Min        Max
+-------------+--------------------------------------------------------
+           g |         5         1.6    .5477226          1          2
+           x |         5        3.35     1.81659        1.5          6
+           s |         0
+
+. summarize x, detail
+
+                              x
+-------------------------------------------------------------
+      Percentiles      Smallest
+ 1%          1.5            1.5
+ 5%          1.5              2
+10%          1.5              3       Obs                   5
+25%            2           4.25       Sum of Wgt.           5
+
+50%            3                      Mean               3.35
+                        Largest       Std. Dev.       1.81659
+75%         4.25              2
+90%            6              3       Variance            3.3
+95%            6           4.25       Skewness       .4897433
+99%            6              6       Kurtosis       1.865864
+
+. summarize x if g == 2
+
+    Variable |       Obs        Mean    Std. Dev.       Min        Max
+-------------+--------------------------------------------------------
+           x |         2       3.625    .8838835          3       4.25
+
+. tabulate g
+
+      Group |      Freq.     Percent        Cum.
+------------+-----------------------------------
+        one |          2       40.00       40.00
+        two |          3       60.00      100.00
+------------+-----------------------------------
+      Total |          5      100.00
+
+. tabulate g, missing
+
+      Group |      Freq.     Percent        Cum.
+------------+-----------------------------------
+        one |          2       33.33       33.33
+        two |          3       50.00       83.33
+          . |          1       16.67      100.00
+------------+-----------------------------------
+      Total |          6      100.00
+
+. tabulate g s
+
+           |           s
+     Group |         a          b |     Total
+-----------+----------------------+----------
+       one |         1          1 |         2 
+       two |         2          1 |         3 
+-----------+----------------------+----------
+     Total |         3          2 |         5 
+
+
+. tabulate s
+
+          s |      Freq.     Percent        Cum.
+------------+-----------------------------------
+          a |          3       50.00       50.00
+          b |          3       50.00      100.00
+------------+-----------------------------------
+      Total |          6      100.00
+
+. tabstat x
+
+    variable |      mean
+-------------+----------
+           x |      3.35
+------------------------
+
+. tabstat x g, stat(mean sd min max n)
+
+   stats |         x         g
+---------+--------------------
+    mean |      3.35       1.6
+      sd |   1.81659  .5477226
+     min |       1.5         1
+     max |         6         2
+       N |         5         5
+------------------------------
+
+. tabstat x, stat(mean sd) by(g)
+
+Summary for variables: x
+     by categories of: g (Group)
+
+     g |      mean        sd
+-------+--------------------
+   one |      1.75  .3535534
+   two |     3.625  .8838835
+-------+--------------------
+ Total |    2.6875  1.214067
+----------------------------
+
+. capture noisily summarize x if g == 9
+
+    Variable |       Obs        Mean    Std. Dev.       Min        Max
+-------------+--------------------------------------------------------
+           x |         0
+
+. capture noisily tabulate g if g == 9
+no observations
+
+. capture noisily tabstat x, stat(bogus)
+unknown statistic: bogus
+
+. summarize x if x < 2, detail
+
+                              x
+-------------------------------------------------------------
+      Percentiles      Smallest
+ 1%          1.5            1.5
+ 5%          1.5              .
+10%          1.5              .       Obs                   1
+25%          1.5              .       Sum of Wgt.           1
+
+50%          1.5                      Mean                1.5
+                        Largest       Std. Dev.             .
+75%          1.5              .
+90%          1.5              .       Variance              .
+95%          1.5              .       Skewness              .
+99%          1.5            1.5       Kurtosis              .
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file
