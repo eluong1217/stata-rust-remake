@@ -1,12 +1,23 @@
+mod browser;
 mod shell;
 
 use eframe::egui;
 use shell::Shell;
 
-#[derive(Default)]
 struct App {
     shell: Shell,
     input: String,
+    show_labels: bool,
+}
+
+impl Default for App {
+    fn default() -> Self {
+        App {
+            shell: Shell::default(),
+            input: String::new(),
+            show_labels: true,
+        }
+    }
 }
 
 impl eframe::App for App {
@@ -49,6 +60,13 @@ impl eframe::App for App {
                 response.request_focus();
             }
         });
+        egui::TopBottomPanel::bottom("browser")
+            .resizable(true)
+            .default_height(200.0)
+            .show(ctx, |ui| {
+                ui.checkbox(&mut self.show_labels, "Value labels");
+                browser::show(ui, self.shell.data(), self.show_labels);
+            });
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical()
                 .stick_to_bottom(true)

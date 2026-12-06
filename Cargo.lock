@@ -2778,10 +2778,12 @@ dependencies = [
 name = "opendo-gui"
 version = "0.1.0"
 dependencies = [
+ "arrow-array",
  "eframe",
  "opendo-commands",
  "opendo-data",
  "opendo-lang",
+ "opendo-output",
 ]
 
 [[package]]

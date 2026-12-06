@@ -9,4 +9,6 @@ description = "opendo gui app"
 opendo-commands = { path = "../../crates/commands" }
 opendo-data = { path = "../../crates/data" }
 opendo-lang = { path = "../../crates/lang" }
+opendo-output = { path = "../../crates/output" }
+arrow-array = "60.2.0"
 eframe = "0.31"
