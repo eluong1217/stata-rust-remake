@@ -34,6 +34,24 @@ fn option<'a>(command: &'a Command, name: &str) -> Option<&'a Option<String>> {
         .map(|candidate| &candidate.argument)
 }
 
+fn retain_and_report(
+    state: &mut DataState,
+    keep: &[bool],
+    context: Context,
+) -> Result<(), StataError> {
+    let deleted = keep.iter().filter(|&&kept| !kept).count();
+    state.data.retain_rows(keep).map_err(data_error)?;
+    if !context.quiet {
+        let noun = if deleted == 1 {
+            "observation"
+        } else {
+            "observations"
+        };
+        state.print(&format!("({deleted} {noun} deleted)"));
+    }
+    Ok(())
+}
+
 struct Clear;
 
 impl StataCommand<DataState> for Clear {
@@ -85,7 +103,7 @@ impl StataCommand<DataState> for Count {
         let rows = selected_rows(command, &state.data)?;
         let total = rows.iter().filter(|&&selected| selected).count();
         if !context.quiet {
-            state.print(&format!("  {total}"));
+            state.print(&format!("    {total}"));
         }
         Ok(())
     }
@@ -107,7 +125,7 @@ impl StataCommand<DataState> for Drop {
         &self,
         command: &Command,
         state: &mut DataState,
-        _context: Context,
+        context: Context,
     ) -> Result<(), StataError> {
         match (has_arguments(command), has_row_selection(command)) {
             (false, false) => Err(varlist_required()),
@@ -121,7 +139,7 @@ impl StataCommand<DataState> for Drop {
             (false, true) => {
                 let drop_rows = selected_rows(command, &state.data)?;
                 let keep: Vec<bool> = drop_rows.iter().map(|&dropped| !dropped).collect();
-                state.data.retain_rows(&keep).map_err(data_error)
+                retain_and_report(state, &keep, context)
             }
         }
     }
@@ -143,7 +161,7 @@ impl StataCommand<DataState> for Keep {
         &self,
         command: &Command,
         state: &mut DataState,
-        _context: Context,
+        context: Context,
     ) -> Result<(), StataError> {
         match (has_arguments(command), has_row_selection(command)) {
             (false, false) => Err(varlist_required()),
@@ -163,7 +181,7 @@ impl StataCommand<DataState> for Keep {
             }
             (false, true) => {
                 let keep = selected_rows(command, &state.data)?;
-                state.data.retain_rows(&keep).map_err(data_error)
+                retain_and_report(state, &keep, context)
             }
         }
     }

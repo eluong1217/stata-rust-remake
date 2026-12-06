@@ -58,7 +58,7 @@ fn count_reports_selected_observations() -> Result<(), Box<dyn std::error::Error
     run(&mut state, "count if price").map_err(|e| e.1)?;
     run(&mut state, "count in 2/3").map_err(|e| e.1)?;
     run(&mut state, "count in -2/l").map_err(|e| e.1)?;
-    assert_eq!(state.output, "  4\n  3\n  3\n  2\n  2\n");
+    assert_eq!(state.output, "    4\n    3\n    3\n    2\n    2\n");
     assert_eq!(rc(&mut state, "count in 3/9"), Some(198));
     assert_eq!(rc(&mut state, "count if name"), Some(109));
     assert_eq!(rc(&mut state, "count id"), Some(198));
@@ -87,6 +87,10 @@ fn drop_variables_and_observations() -> Result<(), Box<dyn std::error::Error>> {
     run(&mut state, "drop if id == 2").map_err(|e| e.1)?;
     run(&mut state, "drop in 1").map_err(|e| e.1)?;
     assert_eq!(state.data.n_obs(), 2);
+    assert_eq!(
+        state.output,
+        "(1 observation deleted)\n(1 observation deleted)\n"
+    );
     assert_eq!(rc(&mut state, "drop"), Some(100));
     assert_eq!(rc(&mut state, "drop nosuch"), Some(111));
     assert_eq!(rc(&mut state, "drop id if id > 1"), Some(198));
@@ -102,6 +106,9 @@ fn keep_variables_and_observations() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(names(&state), ["id", "name"]);
     run(&mut state, "keep if id > 1 & id < 4").map_err(|e| e.1)?;
     assert_eq!(state.data.n_obs(), 2);
+    assert_eq!(state.output, "(2 observations deleted)\n");
+    run(&mut state, "keep if id > 0").map_err(|e| e.1)?;
+    assert!(state.output.ends_with("(0 observations deleted)\n"));
     run(&mut state, "keep in 2").map_err(|e| e.1)?;
     assert_eq!(state.data.n_obs(), 1);
     assert_eq!(rc(&mut state, "keep"), Some(100));
