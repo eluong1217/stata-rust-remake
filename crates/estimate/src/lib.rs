@@ -7,7 +7,6 @@ mod fverror;
 mod fvparse;
 mod linear;
 mod ml;
-mod normal;
 mod ols;
 mod panel;
 mod post;

@@ -3,10 +3,9 @@ use std::collections::BTreeMap;
 use opendo_commands::{resolve_names, selected_rows, DataState, Registry, StataCommand};
 use opendo_lang::{Command, Context, StataError};
 
-use crate::dist::f_upper_tail;
-use crate::normal::{chi2_upper_tail, normal_quantile, normal_two_sided_p};
+use crate::dist::{chi2_upper_tail, f_upper_tail, normal_quantile, normal_two_sided_p};
 use crate::regress::{estimate_error, numeric_column, sample};
-use crate::table::fit_g9;
+use crate::table::{fit_g, fit_g9};
 use crate::{coefficient_table, fixed_effects, random_effects, EStore, OlsFit, PanelFit};
 
 const PANEL_CHAR: &str = "_TSpanel";
@@ -275,7 +274,7 @@ fn xt_header(p: &Prepared, model: Model) -> Vec<String> {
 }
 
 fn z_table(fit: &PanelFit, depvar: &str, names: &[String], level: f64) -> Vec<String> {
-    let crit = normal_quantile(1.0 - level / 100.0);
+    let crit = normal_quantile(0.5 + level / 200.0);
     let mut out = vec![
         "-".repeat(78),
         format!(
@@ -363,7 +362,7 @@ fn areg_output(p: &Prepared, options: &Options) -> Vec<String> {
         right("Prob > F", format!("{:.4}", f_p(fit))),
         right("R-squared", format!("{r2:.4}")),
         right("Adj R-squared", format!("{r2_a:.4}")),
-        right("Root MSE", fit_g9(fit.sigma_e)),
+        right("Root MSE", fit_g(fit.sigma_e, 5)),
         String::new(),
     ];
     lines.extend(t_table_lines(p, options.level));

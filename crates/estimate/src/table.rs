@@ -29,7 +29,17 @@ fn drop_leading_zero(s: String) -> String {
     }
 }
 
-pub(crate) fn fit_g9(x: f64) -> String {
+fn decimals_for(x: f64, significant: usize) -> usize {
+    let mantissa_digits = significant.saturating_sub(1);
+    let rounded = format!("{x:.mantissa_digits$e}");
+    let exponent: i64 = rounded
+        .split_once('e')
+        .and_then(|(_, e)| e.parse().ok())
+        .unwrap_or(0);
+    usize::try_from(mantissa_digits as i64 - exponent).unwrap_or(0)
+}
+
+pub(crate) fn fit_g(x: f64, significant: usize) -> String {
     if x == 0.0 {
         return "0".to_string();
     }
@@ -39,11 +49,15 @@ pub(crate) fn fit_g9(x: f64) -> String {
     if !(1e-4..1e9).contains(&x.abs()) {
         return scientific(x);
     }
-    (0..=8usize)
+    (0..=decimals_for(x, significant))
         .rev()
         .map(|decimals| trim_fraction(drop_leading_zero(format!("{x:.decimals$}"))))
         .find(|s| s.len() <= 9)
         .unwrap_or_else(|| scientific(x))
+}
+
+pub(crate) fn fit_g9(x: f64) -> String {
+    fit_g(x, 7)
 }
 
 pub(crate) fn rule() -> String {
@@ -104,11 +118,31 @@ pub fn coefficient_table(fit: &OlsFit, depvar: &str, names: &[String], level: f6
 
 #[cfg(test)]
 mod tests {
-    use super::fit_g9;
+    use super::*;
+
+    #[test]
+    fn matches_stata_13_1_log_values() {
+        let cases = [
+            (0.282_842_712_474_619, ".2828427"),
+            (0.938_083_151_964_686, ".9380832"),
+            (-0.300_131_7, "-.3001317"),
+            (1.500_131_7, "1.500132"),
+            (5.185_399_3, "5.185399"),
+            (-0.785_399_3, "-.7853993"),
+            (0.6, ".6"),
+            (3.6, "3.6"),
+            (6.0, "6"),
+        ];
+        for (x, expected) in cases {
+            assert_eq!(fit_g9(x), expected);
+        }
+        assert_eq!(fit_g(0.894_427_19, 5), ".89443");
+        assert_eq!(fit_g(1.095_445_1, 5), "1.0954");
+    }
 
     #[test]
     fn g9_keeps_integer_digits_and_drops_only_leading_zero() {
-        assert_eq!(fit_g9(10.91894114), "10.918941");
+        assert_eq!(fit_g9(10.91894114), "10.91894");
         assert_eq!(fit_g9(0.25), ".25");
         assert_eq!(fit_g9(-0.25), "-.25");
         assert_eq!(fit_g9(100.5), "100.5");

@@ -3,7 +3,7 @@ use opendo_lang::{Command, Context, StataError};
 
 use crate::ml::{binary_ml, BinaryFit, Link};
 use crate::regress::{estimate_error, numeric_column, sample};
-use crate::table::{critical_value, estimate_line, fit_g9, rule, table_head, NAME_WIDTH};
+use crate::table::{critical_value, estimate_line, fit_g, fit_g9, rule, table_head, NAME_WIDTH};
 use crate::{EStore, Vce};
 
 pub fn register_binary(registry: &mut Registry<DataState>) {
@@ -85,7 +85,7 @@ fn cluster_ids(values: &[f64]) -> Vec<i64> {
 
 fn ll_text(ll: f64) -> String {
     if ll < 0.0 {
-        format!("-{}", fit_g9(-ll))
+        format!("-{}", fit_g(-ll, 8))
     } else {
         fit_g9(ll)
     }
