@@ -6,7 +6,7 @@ use opendo_eval::{evaluate, Column};
 use opendo_lang::{parse_expression, Command, Context, StataError};
 
 use crate::dist::f_upper_tail;
-use crate::table::fit_g9;
+use crate::table::{fit_g, fit_g9};
 use crate::{coefficient_table, ols, EStore, EstimateError, OlsFit};
 
 pub fn register_regress(registry: &mut Registry<DataState>) {
@@ -78,7 +78,7 @@ fn header(fit: &OlsFit) -> String {
         format!("Prob > F      ={:>8.4}", p),
         format!("R-squared     ={:>8.4}", fit.r2),
         format!("Adj R-squared ={:>8.4}", fit.r2_a),
-        format!("Root MSE      ={:>8}", fit_g9(fit.rmse)),
+        format!("Root MSE      ={:>8}", fit_g(fit.rmse, 5)),
     ];
     let rows = [
         left("Source", "SS".into(), "df".into(), "MS".into()),
