@@ -14,3 +14,8 @@ Reading stops before the characteristics (tagged files) or expansion fields (old
 `Vec<Value>` per observation. Numeric values decode to `Value::Number` or `Value::Missing` (`.` and
 `.a`-`.z`, from the spec's per-type sentinels); `str#` decodes to `Value::Str`; strL cells are kept as
 the raw 8-byte `Value::StrL` reference for the strL reader.
+
+`read_characteristics` and `read_value_labels` take any `Read + Seek` and rewind it themselves. They return the
+characteristics (`_dta` notes and per-variable chars) and the value label tables (`label define` entries in file
+order). Tagged files locate the value labels through the `<map>` offsets; old binary files skip the data rows by
+computing the row width.
