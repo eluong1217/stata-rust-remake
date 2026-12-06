@@ -14,7 +14,11 @@ pub enum DtaError {
     UnexpectedTag { expected: String, found: String },
     #[error("malformed .dta header: release {0:?} is not a number")]
     InvalidRelease(String),
-    #[error("file ended before the .dta header was complete")]
+    #[error("unrecognized variable type code {0}")]
+    InvalidVariableType(u16),
+    #[error("sort order refers to variable {0}, which does not exist")]
+    InvalidSortOrder(u32),
+    #[error("file ended before the .dta metadata was complete")]
     Truncated,
     #[error("I/O error while reading .dta header: {0}")]
     Io(std::io::Error),

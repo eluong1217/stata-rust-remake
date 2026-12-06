@@ -10,8 +10,11 @@ pub(crate) fn read_array<const N: usize, R: Read>(reader: &mut R) -> Result<[u8;
 }
 
 pub(crate) fn read_vec<R: Read>(reader: &mut R, len: usize) -> Result<Vec<u8>, DtaError> {
-    let mut buffer = vec![0u8; len];
-    reader.read_exact(&mut buffer)?;
+    let mut buffer = Vec::new();
+    reader.take(len as u64).read_to_end(&mut buffer)?;
+    if buffer.len() < len {
+        return Err(DtaError::Truncated);
+    }
     Ok(buffer)
 }
 
