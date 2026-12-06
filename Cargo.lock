@@ -728,6 +728,12 @@ dependencies = [
 [[package]]
 name = "opendo-output"
 version = "0.1.0"
+dependencies = [
+ "opendo-data",
+ "opendo-eval",
+ "opendo-lang",
+ "thiserror",
+]
 
 [[package]]
 name = "parquet"
