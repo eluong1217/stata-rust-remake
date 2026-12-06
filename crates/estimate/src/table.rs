@@ -1,7 +1,7 @@
 use crate::dist::{t_quantile, t_two_sided_p};
 use crate::OlsFit;
 
-const NAME_WIDTH: usize = 12;
+pub(crate) const NAME_WIDTH: usize = 12;
 const RULE_WIDTH: usize = 78;
 
 fn scientific(x: f64) -> String {
@@ -37,19 +37,36 @@ pub(crate) fn fit_g9(x: f64) -> String {
         .unwrap_or_else(|| scientific(x))
 }
 
-fn rule() -> String {
+pub(crate) fn rule() -> String {
     "-".repeat(RULE_WIDTH)
 }
 
-pub fn coefficient_table(fit: &OlsFit, depvar: &str, names: &[String], level: f64) -> String {
-    let crit = t_quantile(1.0 - level / 100.0, fit.df_r as f64);
-    let mut out = vec![
+pub(crate) fn estimate_line(label: &str, b: f64, se: f64, df: f64, crit: f64) -> String {
+    let t = b / se;
+    format!(
+        "{label}{:>11}{:>11}{:>9.2}{:>8.3}{:>13}{:>12}",
+        fit_g9(b),
+        fit_g9(se),
+        t,
+        t_two_sided_p(t, df),
+        fit_g9(b - crit * se),
+        fit_g9(b + crit * se),
+    )
+}
+
+pub(crate) fn table_head(depvar: &str, level: f64) -> Vec<String> {
+    vec![
         rule(),
         format!(
             "{depvar:>NAME_WIDTH$} |      Coef.   Std. Err.      t    P>|t|     [{level}% Conf. Interval]"
         ),
         format!("{}+{}", "-".repeat(NAME_WIDTH + 1), "-".repeat(RULE_WIDTH - NAME_WIDTH - 2)),
-    ];
+    ]
+}
+
+pub fn coefficient_table(fit: &OlsFit, depvar: &str, names: &[String], level: f64) -> String {
+    let crit = t_quantile(1.0 - level / 100.0, fit.df_r as f64);
+    let mut out = table_head(depvar, level);
     for (i, name) in names.iter().enumerate() {
         let label = format!("{name:>NAME_WIDTH$} |");
         if fit.omitted[i] {
@@ -57,17 +74,7 @@ pub fn coefficient_table(fit: &OlsFit, depvar: &str, names: &[String], level: f6
             continue;
         }
         let se = fit.v[i][i].sqrt();
-        let t = fit.b[i] / se;
-        let p = t_two_sided_p(t, fit.df_r as f64);
-        out.push(format!(
-            "{label}{:>11}{:>11}{:>9.2}{:>8.3}{:>13}{:>12}",
-            fit_g9(fit.b[i]),
-            fit_g9(se),
-            t,
-            p,
-            fit_g9(fit.b[i] - crit * se),
-            fit_g9(fit.b[i] + crit * se),
-        ));
+        out.push(estimate_line(&label, fit.b[i], se, fit.df_r as f64, crit));
     }
     out.push(rule());
     out.join("\n")

@@ -1,4 +1,5 @@
 use std::any::Any;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use opendo_data::Dataset;
@@ -15,6 +16,7 @@ pub struct DataState {
     pub timestamp: String,
     pub results: Results,
     pub estimates: Option<Box<dyn Any>>,
+    pub stored_estimates: BTreeMap<String, Box<dyn Any>>,
 }
 
 impl DataState {
