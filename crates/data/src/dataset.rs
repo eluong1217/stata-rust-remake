@@ -290,6 +290,10 @@ impl Dataset {
         self.value_labels.insert(name.into(), entries);
     }
 
+    pub fn remove_value_label_table(&mut self, name: &str) -> bool {
+        self.value_labels.remove(name).is_some()
+    }
+
     fn require_position(&self, name: &str) -> Result<usize, DataError> {
         self.position(name)
             .ok_or_else(|| DataError::VariableNotFound(name.to_string()))
