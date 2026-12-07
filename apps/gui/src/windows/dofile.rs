@@ -9,6 +9,14 @@ pub(crate) struct DoFileWindow {
     files_open: bool,
     outline_open: bool,
     search: Search,
+    pending_close: Option<usize>,
+}
+
+#[derive(Clone, Copy)]
+enum CloseChoice {
+    Save,
+    Discard,
+    Cancel,
 }
 
 impl Default for DoFileWindow {
@@ -17,6 +25,7 @@ impl Default for DoFileWindow {
             files_open: true,
             outline_open: true,
             search: Search::default(),
+            pending_close: None,
         }
     }
 }
@@ -32,7 +41,13 @@ pub(super) fn title(editor: &Editor) -> String {
 impl DoFileWindow {
     pub(super) fn show(&mut self, ui: &mut egui::Ui, editor: &mut Editor, shell: &mut Shell) {
         let file = editor.active_path().map(ToOwned::to_owned);
-        self.shortcuts(ui, editor);
+        let position = editor.active().position();
+        if self.pending_close.is_none() {
+            self.shortcuts(ui, editor);
+        }
+        if self.pending_close.is_some() {
+            ui.disable();
+        }
         egui::TopBottomPanel::top("dofile_menu")
             .frame(theme::bar_frame())
             .show_inside(ui, |ui| self.menu(ui, editor, shell));
@@ -42,8 +57,8 @@ impl DoFileWindow {
         egui::TopBottomPanel::bottom("dofile_status")
             .frame(theme::bar_frame())
             .show_inside(ui, |ui| status_bar(ui, editor, shell));
-        let position = editor.active().position();
         workspace::show(ui, editor, shell, self);
+        self.confirm_close(ui.ctx(), editor, shell);
         if editor.active().position() != position {
             ui.ctx().request_repaint();
         }
@@ -52,7 +67,57 @@ impl DoFileWindow {
         }
     }
 
+    fn request_close(&mut self, editor: &mut Editor, index: usize) {
+        if self.pending_close.is_none() && !editor.close_tab(index, false) {
+            self.pending_close = Some(index);
+        }
+    }
+
+    fn confirm_close(&mut self, ctx: &egui::Context, editor: &mut Editor, shell: &mut Shell) {
+        let Some(index) = self.pending_close else {
+            return;
+        };
+        let modal = egui::Modal::new(egui::Id::new("dofile_confirm_close")).show(ctx, |ui| {
+            ui.label(format!(
+                "Save changes to {}?",
+                editor.tabs()[index].file_name()
+            ));
+            ui.horizontal(|ui| {
+                if ui.button("Save").clicked() {
+                    Some(CloseChoice::Save)
+                } else if ui.button("Don't Save").clicked() {
+                    Some(CloseChoice::Discard)
+                } else if ui.button("Cancel").clicked() {
+                    Some(CloseChoice::Cancel)
+                } else {
+                    None
+                }
+            })
+            .inner
+        });
+        let choice = modal
+            .inner
+            .or_else(|| modal.should_close().then_some(CloseChoice::Cancel));
+        if let Some(choice) = choice {
+            self.pending_close = None;
+            match choice {
+                CloseChoice::Save => {
+                    editor.save_tab(index, shell);
+                    editor.close_tab(index, false);
+                }
+                CloseChoice::Discard => {
+                    editor.close_tab(index, true);
+                }
+                CloseChoice::Cancel => {}
+            }
+            ctx.request_repaint();
+        }
+    }
+
     fn shortcuts(&mut self, ui: &egui::Ui, editor: &mut Editor) {
+        if ui.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::W)) {
+            self.request_close(editor, editor.active_index());
+        }
         if ui.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
             self.search.open();
         }
@@ -68,6 +133,9 @@ impl DoFileWindow {
                 menu_action(ui, "Open…", |_| editor.pick(shell));
                 menu_action(ui, "Save", |_| editor.save(shell));
                 menu_action(ui, "Save As…", |_| editor.save_as(shell));
+                menu_action(ui, "Close", |_| {
+                    self.request_close(editor, editor.active_index())
+                });
             });
             ui.menu_button("Edit", |ui| {
                 menu_action(ui, "Undo", |ctx| editor.undo_or_redo(ctx, false));

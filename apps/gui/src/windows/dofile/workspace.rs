@@ -31,7 +31,7 @@ pub(super) fn show(
     egui::CentralPanel::default()
         .frame(card().fill(theme::INSET))
         .show_inside(ui, |ui| {
-            tabs(ui, editor);
+            tabs(ui, editor, window);
             window.search.show(ui, editor);
             editor.show_code(ui, shell);
         });
@@ -143,8 +143,8 @@ fn row(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
     .inner
 }
 
-fn tabs(ui: &mut egui::Ui, editor: &mut Editor) {
-    let selected = egui::Frame::new()
+fn tabs(ui: &mut egui::Ui, editor: &mut Editor, window: &mut DoFileWindow) {
+    let (selected, close) = egui::Frame::new()
         .fill(theme::BACKGROUND)
         .inner_margin(egui::Margin::symmetric(4, 3))
         .show(ui, |ui| {
@@ -153,27 +153,38 @@ fn tabs(ui: &mut egui::Ui, editor: &mut Editor) {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let mut clicked = None;
+                        let mut close = None;
                         for (index, tab) in editor.tabs().iter().enumerate() {
                             let dirty = if tab.is_dirty() { "  ●" } else { "" };
                             let label = format!("{}  {}{dirty}", icons::FILE, tab.file_name());
-                            if ui
-                                .add(
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                let tab = ui.add(
                                     egui::Button::new(label)
                                         .selected(index == editor.active_index()),
-                                )
-                                .clicked()
-                            {
-                                clicked = Some(index);
-                            }
+                                );
+                                let button = ui.small_button(icons::X).on_hover_text("Close tab");
+                                if tab.clicked() {
+                                    clicked = Some(index);
+                                }
+                                if button.clicked()
+                                    || tab.middle_clicked()
+                                    || button.middle_clicked()
+                                {
+                                    close = Some(index);
+                                }
+                            });
                         }
-                        clicked
+                        (clicked, close)
                     })
                     .inner
                 })
                 .inner
         })
         .inner;
-    if let Some(index) = selected {
+    if let Some(index) = close {
+        window.request_close(editor, index);
+    } else if let Some(index) = selected {
         editor.switch_to(index);
     }
 }
