@@ -97,6 +97,10 @@ impl Host for LoggedFrontend {
         self.frontend.echo(line);
     }
 
+    fn report(&mut self, message: &str) {
+        self.frontend.report(message);
+    }
+
     fn read_file(&mut self, path: &str) -> Result<String, StataError> {
         self.frontend.read_file(path)
     }

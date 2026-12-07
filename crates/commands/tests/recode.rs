@@ -87,7 +87,7 @@ fn missing_and_else_rules() -> TestResult {
     let mut state = sample()?;
     ok(
         &mut state,
-        "recode x (missing = 99) (1 = 0) (else = 7), gen(y)",
+        "recode x (1 = 0) (missing = 99) (else = 7), gen(y)",
     )?;
     assert_eq!(
         numbers(&state, "y")?,
@@ -194,5 +194,9 @@ fn errors() -> TestResult {
     assert_eq!(run(&mut state, "recode x (1 = 2), gen(g)"), Err(110));
     assert_eq!(run(&mut state, "recode x"), Err(198));
     assert_eq!(run(&mut state, "recode (1 = 2)"), Err(100));
+    assert_eq!(
+        run(&mut state, "recode x (missing = 99) (1 = 0), gen(k)"),
+        Err(198)
+    );
     Ok(())
 }

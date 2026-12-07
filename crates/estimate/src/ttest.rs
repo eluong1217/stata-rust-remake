@@ -48,6 +48,7 @@ enum Variance {
 }
 
 struct Diff {
+    count: Option<f64>,
     mean: f64,
     se: f64,
     sd: Option<f64>,
@@ -56,7 +57,7 @@ struct Diff {
 struct Test {
     title: &'static str,
     group_header: &'static str,
-    sd_key: &'static str,
+    combined_row: bool,
     rows: Vec<(String, Sample)>,
     diff: Option<Diff>,
     statistic_label: String,
@@ -108,13 +109,16 @@ fn general(value: f64) -> String {
     format_value(value, "%9.0g").trim().to_string()
 }
 
+fn degrees(value: f64) -> String {
+    format_value(value, "%9.6g").trim().to_string()
+}
+
 fn row_line(label: &str, count: Option<f64>, cells: [Option<f64>; 5]) -> String {
     let count = count.map_or(String::new(), general);
     let mut line = format!("{label:>8} |{count:>8}");
-    for (index, cell) in cells.into_iter().enumerate() {
-        let width = if index == 1 { 13 } else { 12 };
+    for cell in cells {
         let text = cell.map_or(String::new(), general);
-        line.push_str(&format!("{text:>width$}"));
+        line.push_str(&format!("{text:>12}"));
     }
     line
 }
@@ -155,6 +159,15 @@ fn justify(left: String, right: String) -> String {
     format!("{left:<width$}{right}")
 }
 
+fn hypothesis_line(left: String, middle: String, right: String) -> String {
+    let left_start = 4.min(19usize.saturating_sub(left.len()));
+    let middle_start = 39usize.saturating_sub(middle.len() / 2);
+    let right_start = 63.min(78usize.saturating_sub(right.len()));
+    let first = format!("{:left_start$}{left}", "");
+    let second = format!("{first:<middle_start$}{middle}");
+    format!("{second:<right_start$}{right}")
+}
+
 fn render(test: &Test, level: f64) -> Vec<String> {
     let rule = "-".repeat(LINE_WIDTH);
     let split = format!("{}+{}", "-".repeat(9), "-".repeat(LINE_WIDTH - 10));
@@ -165,58 +178,62 @@ fn render(test: &Test, level: f64) -> Vec<String> {
         test.title.to_string(),
         rule.clone(),
         format!(
-            "{:>8} |{:>8}{:>12}{:>13}{:>12}{interval:>25}",
+            "{:>8} |{:>8}{:>12}{:>13}{:>12}{interval:>23}",
             test.group_header, "Obs", "Mean", "Std. Err.", "Std. Dev."
         ),
         split.clone(),
     ];
-    for (label, sample) in &test.rows {
-        let q = quantile(sample.n - 1.0);
+    let group_rows = if test.combined_row {
+        2
+    } else {
+        test.rows.len()
+    };
+    for (index, (label, sample)) in test.rows.iter().enumerate() {
+        if index == group_rows {
+            lines.push(split.clone());
+        }
         lines.push(interval_line(
             label,
             Some(sample.n),
             sample.mean,
             sample.se(),
             Some(sample.sd),
-            q,
+            quantile(sample.n - 1.0),
         ));
     }
     if let Some(diff) = &test.diff {
         lines.push(split);
         lines.push(interval_line(
             "diff",
-            None,
+            diff.count,
             diff.mean,
             diff.se,
             diff.sd,
             quantile(test.df),
         ));
     }
+    let lead = usize::from(test.diff.as_ref().is_some_and(|diff| diff.count.is_some()));
     lines.push(rule.clone());
     lines.push(justify(
-        format!("    {}", test.statistic_label),
+        format!("{:width$}{}", "", test.statistic_label, width = 4 + lead),
         format!("t = {:>8.4}", test.t),
     ));
     let null = general(test.null_value);
     lines.push(justify(
-        format!("Ho: {} = {null}", test.null_label),
-        format!("{} {:>8}", test.df_label, general(test.df)),
+        format!("{:lead$}Ho: {} = {null}", "", test.null_label),
+        format!("{} {:>8}", test.df_label, degrees(test.df)),
     ));
     let (lower, two_sided, upper) = p_values(test.t, test.df);
     let label = test.null_label;
     lines.push(String::new());
-    let (left, middle, right) = (
-        format!("    Ha: {label} < {null}"),
+    lines.push(hypothesis_line(
+        format!("Ha: {label} < {null}"),
         format!("Ha: {label} != {null}"),
         format!("Ha: {label} > {null}"),
-    );
-    lines.push(format!("{left:<31}{middle:<31}{right}"));
-    let (left, middle, right) = (
-        format!(" Pr(T < t) = {lower:.4}"),
-        format!("Pr(|T| > |t|) = {two_sided:.4}"),
-        format!("Pr(T > t) = {upper:.4}"),
-    );
-    lines.push(format!("{left:<27}{middle:<32}{right}"));
+    ));
+    let left = format!(" Pr(T < t) = {lower:.4}");
+    let middle = format!("Pr(|T| > |t|) = {two_sided:.4}");
+    lines.push(format!("{left:<28}{middle:<32}Pr(T > t) = {upper:.4}"));
     lines
 }
 
@@ -231,6 +248,7 @@ fn satterthwaite_df(a: &Sample, b: &Sample) -> f64 {
 }
 
 fn two_groups(
+    group_header: &'static str,
     labels: [String; 2],
     groups: [Vec<f64>; 2],
     variance: Variance,
@@ -240,14 +258,13 @@ fn two_groups(
     let combined = Sample::new(&all)?;
     let diff = a.mean - b.mean;
     let unpooled_se = (a.sd * a.sd / a.n + b.sd * b.sd / b.n).sqrt();
-    let (se, df, pooled, title, df_label) = match variance {
+    let (se, df, title, df_label) = match variance {
         Variance::Pooled => {
             let df = a.n + b.n - 2.0;
             let sp = (((a.n - 1.0) * a.sd * a.sd + (b.n - 1.0) * b.sd * b.sd) / df).sqrt();
             (
                 sp * (1.0 / a.n + 1.0 / b.n).sqrt(),
                 df,
-                Some(sp),
                 "Two-sample t test with equal variances",
                 "degrees of freedom =",
             )
@@ -255,14 +272,12 @@ fn two_groups(
         Variance::Satterthwaite => (
             unpooled_se,
             satterthwaite_df(&a, &b),
-            None,
             "Two-sample t test with unequal variances",
             "Satterthwaite's degrees of freedom =",
         ),
         Variance::Welch => (
             unpooled_se,
             welch_df(&a, &b),
-            None,
             "Two-sample t test with unequal variances",
             "Welch's degrees of freedom =",
         ),
@@ -270,14 +285,15 @@ fn two_groups(
     let [first, second] = labels;
     Ok(Test {
         title,
-        group_header: "Group",
-        sd_key: "sd",
+        group_header,
+        combined_row: true,
         statistic_label: format!("diff = mean({first}) - mean({second})"),
         rows: vec![(first, a), (second, b), ("combined".to_string(), combined)],
         diff: Some(Diff {
+            count: None,
             mean: diff,
             se,
-            sd: pooled,
+            sd: None,
         }),
         null_label: "diff",
         null_value: 0.0,
@@ -294,7 +310,7 @@ fn one_sample(name: &str, values: &[f64], null_value: f64) -> Result<Test, Stata
     Ok(Test {
         title: "One-sample t test",
         group_header: "Variable",
-        sd_key: "sd",
+        combined_row: false,
         t: (sample.mean - null_value) / se,
         df: sample.n - 1.0,
         rows: vec![(name.to_string(), sample)],
@@ -319,11 +335,12 @@ fn paired(names: [&str; 2], columns: [Vec<f64>; 2]) -> Result<Test, StataError> 
     Ok(Test {
         title: "Paired t test",
         group_header: "Variable",
-        sd_key: "sd_d",
+        combined_row: false,
         t: d.mean / se,
         df: d.n - 1.0,
         statistic_label: format!("mean(diff) = mean({} - {})", names[0], names[1]),
         diff: Some(Diff {
+            count: Some(d.n),
             mean: d.mean,
             se,
             sd: Some(d.sd),
@@ -388,10 +405,12 @@ fn by_test(
     levels.sort_by(f64::total_cmp);
     levels.dedup();
     let [low, high] = levels[..] else {
-        return Err(StataError::new(
-            420,
-            "group variable does not have 2 groups",
-        ));
+        let message = if levels.len() > 2 {
+            "more than 2 groups found, only 2 allowed".to_string()
+        } else {
+            format!("{} group found, 2 required", levels.len())
+        };
+        return Err(StataError::new(420, message));
     };
     let collect = |level: f64| -> Vec<f64> {
         usable
@@ -401,6 +420,7 @@ fn by_test(
             .collect()
     };
     two_groups(
+        "Group",
         [general(low), general(high)],
         [collect(low), collect(high)],
         variance,
@@ -422,6 +442,7 @@ fn pair_test(
         let second = numbers(&state.data, &right)?;
         return if option_argument(command, "unpaired").is_some() {
             two_groups(
+                "Variable",
                 [left, right],
                 [observed(&first, selected), observed(&second, selected)],
                 variance,
@@ -439,22 +460,24 @@ fn store(state: &mut DataState, test: &Test, level: f64) {
     r.clear();
     let (p_l, p, p_u) = p_values(test.t, test.df);
     let mut set = |name: &str, value: f64| r.set_scalar(name, Value::number(value));
-    for (index, (_, sample)) in test.rows.iter().take(2).enumerate() {
-        let number = index + 1;
-        set(&format!("N_{number}"), sample.n);
-        set(&format!("mu_{number}"), sample.mean);
-        set(&format!("sd_{number}"), sample.sd);
+    set("level", level);
+    if test.combined_row {
+        set("sd", test.rows[2].1.sd);
     }
-    if let Some(sd) = test.diff.as_ref().and_then(|diff| diff.sd) {
-        set(test.sd_key, sd);
+    let samples: Vec<&Sample> = test.rows.iter().take(2).map(|(_, sample)| sample).collect();
+    for (index, sample) in samples.iter().enumerate().rev() {
+        set(&format!("sd_{}", index + 1), sample.sd);
     }
     set("se", test.se);
+    set("p_u", p_u);
+    set("p_l", p_l);
+    set("p", p);
     set("t", test.t);
     set("df_t", test.df);
-    set("p", p);
-    set("p_l", p_l);
-    set("p_u", p_u);
-    set("level", level);
+    for (index, sample) in samples.iter().enumerate().rev() {
+        set(&format!("mu_{}", index + 1), sample.mean);
+        set(&format!("N_{}", index + 1), sample.n);
+    }
 }
 
 struct Ttest;

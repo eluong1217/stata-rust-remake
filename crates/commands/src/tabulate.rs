@@ -280,23 +280,23 @@ fn twoway_lines(rows: &Classified, columns: &Classified, options: TwowayOptions)
             .collect::<Vec<_>>()
     };
     let mut lines = Vec::new();
-    if options.any() {
+    if options.keys().len() > 1 {
         lines.push(String::new());
         lines.extend(key_box(&options.keys()));
     }
-    let heading_line = format!(
-        "{:>width$} | {:^cell_area$}",
-        "",
-        columns.heading,
-        cell_area = cell_area
-    );
+    let heading_start = (cell_area + 1).saturating_sub(columns.heading.len()) / 2;
+    let heading_line = format!("{:>width$} |{:heading_start$}{}", "", "", columns.heading);
     lines.push(String::new());
     lines.push(heading_line.trim_end().to_string());
-    lines.push(line(
-        &rows.heading,
-        column_categories.iter().map(|c| c.label.clone()).collect(),
-        "Total".to_string(),
-    ));
+    lines.push(
+        line(
+            &rows.heading,
+            column_categories.iter().map(|c| c.label.clone()).collect(),
+            "Total".to_string(),
+        )
+        .trim_end()
+        .to_string(),
+    );
     lines.push(rule.clone());
     for (r, category) in row_categories.iter().enumerate() {
         let shares = (0..column_categories.len())
@@ -313,6 +313,9 @@ fn twoway_lines(rows: &Classified, columns: &Classified, options: TwowayOptions)
             column_base: total,
             total,
         };
+        if r > 0 && options.keys().len() > 1 {
+            lines.push(rule.clone());
+        }
         lines.extend(stacked(&category.label, shares, total_share));
     }
     lines.push(rule);

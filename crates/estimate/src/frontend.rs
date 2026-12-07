@@ -96,6 +96,10 @@ impl Host for Frontend {
         self.state.print(&format!(". {first_line}"));
     }
 
+    fn report(&mut self, message: &str) {
+        self.state.print(message);
+    }
+
     fn read_file(&mut self, path: &str) -> Result<String, StataError> {
         let resolved = match &self.state.directory {
             Some(directory) => directory.join(path),

@@ -174,8 +174,10 @@ fn numlabel_add_remove_and_mask() -> TestResult {
     run(&mut state, "numlabel yn, add")?;
     assert_eq!(label_text(&state, "yn", 1), "1. yes");
     assert_eq!(label_text(&state, "other", 2), "maybe");
+    let before = state.output.len();
     run(&mut state, "numlabel yn, add")?;
     assert_eq!(label_text(&state, "yn", 1), "1. yes");
+    assert_eq!(state.output[before..], *"(no value label to be modified)\n");
     run(&mut state, "numlabel yn, remove")?;
     assert_eq!(label_text(&state, "yn", 1), "yes");
     run(&mut state, "numlabel, add mask(\"#) \")")?;

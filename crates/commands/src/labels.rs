@@ -347,8 +347,10 @@ impl StataCommand<DataState> for Numlabel {
         {
             return Err(StataError::new(111, format!("label {missing} not found")));
         }
+        let mut modified = false;
         for name in names {
             let mut table = state.data.value_labels()[&name].clone();
+            let before = table.clone();
             for (value, text) in table.iter_mut() {
                 let prefix = mask.replace('#', &value.to_string());
                 if add {
@@ -359,9 +361,14 @@ impl StataCommand<DataState> for Numlabel {
                     *text = stripped.to_string();
                 }
             }
+            modified |= table != before;
             state.data.set_value_label_table(name, table);
         }
-        state.changed = true;
+        if modified {
+            state.changed = true;
+        } else {
+            state.print("(no value label to be modified)");
+        }
         Ok(())
     }
 }

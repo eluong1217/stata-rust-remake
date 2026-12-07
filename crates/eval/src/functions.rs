@@ -238,7 +238,7 @@ fn in_range(name: &str, arguments: Vec<Column>) -> Result<Column, EvalError> {
         .map(|row| {
             let (low, high) = (a[row].as_number(), b[row].as_number());
             truth(match z[row].as_number() {
-                None => low.is_none() && high.is_none(),
+                None => false,
                 Some(z) => low.map_or(true, |low| low <= z) && high.map_or(true, |high| z <= high),
             })
         })

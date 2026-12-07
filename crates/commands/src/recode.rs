@@ -113,16 +113,32 @@ fn parse_rule(body: &str) -> Result<Rule, StataError> {
     })
 }
 
+fn is_keyword(token: &str) -> bool {
+    matches!(token, "else" | "*" | "missing" | "nonmissing")
+}
+
+fn check_keyword_order(body: &str, after_keyword: bool) -> Result<bool, StataError> {
+    let left = body.split('=').next().unwrap_or("");
+    let mut tokens = left.split_whitespace();
+    let keyword = tokens.clone().any(is_keyword);
+    match tokens.find(|token| after_keyword && !is_keyword(token)) {
+        Some(token) => Err(StataError::new(198, format!("unknown keyword {token}"))),
+        None => Ok(after_keyword || keyword),
+    }
+}
+
 fn split_rules(text: &str) -> Result<(&str, Vec<Rule>), StataError> {
     let start = text.find('(').ok_or_else(invalid_syntax)?;
     let mut rules = Vec::new();
     let mut open = None;
     let mut quoted = false;
+    let mut after_keyword = false;
     for (index, c) in text.char_indices().skip_while(|(index, _)| *index < start) {
         match (c, open) {
             ('"', Some(_)) => quoted = !quoted,
             ('(', None) => open = Some(index + 1),
             (')', Some(begin)) if !quoted => {
+                after_keyword = check_keyword_order(&text[begin..index], after_keyword)?;
                 rules.push(parse_rule(&text[begin..index])?);
                 open = None;
             }

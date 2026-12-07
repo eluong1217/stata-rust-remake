@@ -192,7 +192,7 @@ fn inlist_and_inrange() -> TestResult {
     assert_eq!(flags("inrange(count, 0, 1)")?, [1.0, 1.0, 0.0, 0.0]);
     assert_eq!(flags("inrange(count, ., 1)")?, [1.0, 1.0, 0.0, 0.0]);
     assert_eq!(flags("inrange(count, 1, .)")?, [1.0, 0.0, 0.0, 1.0]);
-    assert_eq!(flags("inrange(count, ., .)")?, [1.0, 1.0, 1.0, 1.0]);
+    assert_eq!(flags("inrange(count, ., .)")?, [1.0, 1.0, 0.0, 1.0]);
     assert_eq!(flags("inrange(name, \"a\", \"b\")")?, [1.0, 0.0, 0.0, 0.0]);
     assert_eq!(error("inrange(count, \"a\", 1)")?.return_code(), 109);
     Ok(())

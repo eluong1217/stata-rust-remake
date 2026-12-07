@@ -243,14 +243,9 @@ fn std_standardizes() -> TestResult {
 }
 
 #[test]
-fn std_by_group() -> TestResult {
+fn std_by_group_is_an_error() -> TestResult {
     let mut state = sample()?;
-    ok(&mut state, "egen z = std(y), by(g)")?;
-    let h = 1.0 / 2f64.sqrt();
-    assert!(close(
-        &numbers(&state, "z")?,
-        &[Some(-h), None, None, None, Some(h)]
-    ));
+    assert_eq!(rc(&mut state, "egen z = std(y), by(g)"), Some(190));
     Ok(())
 }
 
