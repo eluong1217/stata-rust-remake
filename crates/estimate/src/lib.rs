@@ -11,6 +11,7 @@ mod fvdisplay;
 mod fverror;
 mod fvparse;
 mod linear;
+mod margins;
 mod ml;
 mod numfmt;
 mod ols;
