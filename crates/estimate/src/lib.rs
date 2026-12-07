@@ -21,6 +21,7 @@ mod table;
 mod tablefile;
 mod tsops;
 mod tsset;
+mod ttest;
 mod wls;
 mod xtreg;
 
@@ -43,5 +44,6 @@ pub use post::register_postestimation;
 pub use regress::register_regress;
 pub use table::coefficient_table;
 pub use tsops::TsSet;
+pub use ttest::register_ttest;
 pub use wls::{wls, Vce, WeightKind, WlsFit};
 pub use xtreg::register_panel;
