@@ -176,6 +176,29 @@ fn math_functions() -> TestResult {
 }
 
 #[test]
+fn inlist_and_inrange() -> TestResult {
+    let flags = |text: &str| -> Result<Vec<f64>, Box<dyn Error>> {
+        Ok(numbers(text)?
+            .iter()
+            .filter_map(|v| v.as_number())
+            .collect())
+    };
+    assert_eq!(flags("inlist(count, 1, 100)")?, [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(flags("inlist(count, 1, .)")?, [1.0, 0.0, 1.0, 0.0]);
+    assert_eq!(flags("inlist(name, \"ab\", \"Cd\")")?, [1.0, 0.0, 1.0, 0.0]);
+    assert_eq!(error("inlist(count, \"a\")")?.return_code(), 109);
+    assert_eq!(error("inlist(name, 1)")?.return_code(), 109);
+    assert_eq!(error("inlist(count)")?.return_code(), 198);
+    assert_eq!(flags("inrange(count, 0, 1)")?, [1.0, 1.0, 0.0, 0.0]);
+    assert_eq!(flags("inrange(count, ., 1)")?, [1.0, 1.0, 0.0, 0.0]);
+    assert_eq!(flags("inrange(count, 1, .)")?, [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(flags("inrange(count, ., .)")?, [1.0, 1.0, 1.0, 1.0]);
+    assert_eq!(flags("inrange(name, \"a\", \"b\")")?, [1.0, 0.0, 0.0, 0.0]);
+    assert_eq!(error("inrange(count, \"a\", 1)")?.return_code(), 109);
+    Ok(())
+}
+
+#[test]
 fn variable_abbreviations_resolve() -> TestResult {
     assert_eq!(numbers("cou")?, numbers("count")?);
     assert_eq!(error("zzz")?.return_code(), 111);
