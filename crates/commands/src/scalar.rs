@@ -145,6 +145,7 @@ impl StataCommand<DataState> for Return {
             "clear" => {
                 if self.extended {
                     state.results.e.clear();
+                    state.data.set_estimation_sample(None);
                 } else {
                     state.results.r.clear();
                 }

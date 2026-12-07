@@ -10,6 +10,7 @@ pub struct EStore {
     pub b: Vec<f64>,
     pub v: Vec<Vec<f64>>,
     pub names: Vec<String>,
+    pub sample: Vec<bool>,
 }
 
 impl EStore {
@@ -45,6 +46,7 @@ impl EStore {
             b: fit.b.clone(),
             v: fit.v.clone(),
             names,
+            sample: Vec::new(),
         }
     }
 }

@@ -9,6 +9,7 @@ use std::collections::HashMap;
 
 use crate::binary::{bad_option, cluster_ids, vce_option, VceChoice};
 use crate::dist::f_upper_tail;
+use crate::post::install;
 use crate::table::{fit_g, fit_g_width, scientific_digits, table_body, table_head, NAME_WIDTH};
 use crate::tsset::{Tsset, PANEL_CHAR, TIME_CHAR};
 use crate::{
@@ -71,6 +72,12 @@ pub(crate) fn sample(columns: &[Vec<Option<f64>>], selected: &[bool]) -> (Vec<f6
         keep.iter().filter_map(|&row| column[row]).collect()
     };
     (take(&columns[0]), columns[1..].iter().map(take).collect())
+}
+
+pub(crate) fn sample_mask(columns: &[Vec<Option<f64>>], selected: &[bool]) -> Vec<bool> {
+    (0..selected.len())
+        .map(|row| selected[row] && columns.iter().all(|c| c[row].is_some()))
+        .collect()
 }
 
 pub(crate) fn weight_choice(
@@ -239,6 +246,7 @@ pub(crate) struct Inputs {
     pub(crate) x: Vec<Vec<f64>>,
     pub(crate) names: Vec<String>,
     pub(crate) layout: Vec<String>,
+    pub(crate) mask: Vec<bool>,
 }
 
 fn nan_filled(column: Vec<Option<f64>>) -> Vec<f64> {
@@ -282,12 +290,18 @@ fn factor_inputs(
     };
     terms.splice(0..0, extras.iter().map(continuous));
     let mut vars = HashMap::from([(DEPVAR_KEY.to_string(), y)]);
+    let mut mask = vec![true; selected.len()];
     let mut uses_ts = false;
     for factor in terms.iter().flatten() {
         uses_ts |= !factor.ts.is_empty();
         if !vars.contains_key(&factor.var) {
             let column = numeric_column(&state.data, &factor.var)?;
             vars.insert(factor.var.clone(), nan_filled(column));
+        }
+    }
+    for column in vars.values() {
+        for (flag, value) in mask.iter_mut().zip(column) {
+            *flag &= !value.is_nan();
         }
     }
     terms.insert(
@@ -324,6 +338,7 @@ fn factor_inputs(
         x,
         names,
         layout,
+        mask,
     };
     Ok((inputs, extra_columns))
 }
@@ -341,6 +356,7 @@ fn plain_inputs(
         .collect::<Result<Vec<_>, _>>()?;
     let selected = selected_rows(command, &state.data)?;
     let (y, mut x) = sample(&columns, &selected);
+    let mask = sample_mask(&columns, &selected);
     let extra_columns = x.split_off(x.len() - extras.len());
     let inputs = Inputs {
         depvar: names[0].clone(),
@@ -348,6 +364,7 @@ fn plain_inputs(
         x,
         names: names[1..].to_vec(),
         layout: names[1..].to_vec(),
+        mask,
     };
     Ok((inputs, extra_columns))
 }
@@ -406,6 +423,7 @@ impl StataCommand<DataState> for Regress {
                 x,
                 names: mut coefficient_names,
                 layout,
+                mask,
             },
             _,
         ) = inputs(command, state, &[])?;
@@ -431,7 +449,7 @@ impl StataCommand<DataState> for Regress {
             LAYOUT_KEY.to_string(),
             layout_text(layout, options.constant),
         );
-        state.estimates = Some(Box::new(store));
+        install(state, store, mask);
         Ok(())
     }
 }
@@ -466,6 +484,7 @@ fn run_weighted(
             x,
             names: mut coefficient_names,
             layout,
+            mask,
         },
         mut extra_columns,
     ) = inputs(command, state, &extras)?;
@@ -544,7 +563,7 @@ fn run_weighted(
             .insert("wtype".into(), weight_word(*kind).into());
         store.macros.insert("wexp".into(), format!("= {exp}"));
     }
-    state.estimates = Some(Box::new(store));
+    install(state, store, mask);
     Ok(())
 }
 
@@ -597,5 +616,6 @@ fn wls_store(
         b: fit.b.clone(),
         v: fit.v.clone(),
         names,
+        sample: Vec::new(),
     }
 }

@@ -20,6 +20,7 @@ pub struct Dataset {
     chars: BTreeMap<String, String>,
     value_labels: BTreeMap<String, BTreeMap<i32, String>>,
     sorted_by: Vec<String>,
+    estimation_sample: Option<Vec<bool>>,
 }
 
 impl Dataset {
@@ -141,6 +142,9 @@ impl Dataset {
         self.columns = columns;
         self.n_obs = n_obs;
         self.sorted_by.clear();
+        if let Some(mask) = &mut self.estimation_sample {
+            mask.resize(n_obs, false);
+        }
         Ok(())
     }
 
@@ -186,6 +190,10 @@ impl Dataset {
             .map_err(|error| DataError::Internal(error.to_string()))?;
         self.columns = columns;
         self.n_obs = rows.len();
+        if let Some(mask) = &mut self.estimation_sample {
+            let mut flags = keep.iter();
+            mask.retain(|_| flags.next().copied().unwrap_or(false));
+        }
         Ok(())
     }
 
@@ -208,7 +216,18 @@ impl Dataset {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| DataError::Internal(error.to_string()))?;
         self.sorted_by.clear();
+        if let Some(mask) = &mut self.estimation_sample {
+            *mask = order.iter().map(|&row| mask[row]).collect();
+        }
         Ok(())
+    }
+
+    pub fn estimation_sample(&self) -> Option<&[bool]> {
+        self.estimation_sample.as_deref()
+    }
+
+    pub fn set_estimation_sample(&mut self, mask: Option<Vec<bool>>) {
+        self.estimation_sample = mask.filter(|mask| mask.len() == self.n_obs);
     }
 
     pub fn replace_column(
