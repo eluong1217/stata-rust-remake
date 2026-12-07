@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use crate::dist::{chi2_upper_tail, normal_cdf, normal_density};
 use crate::linear::solve;
 use crate::ols::qr;
-use crate::wls::{add_outer, sandwich, wald_f};
-use crate::{EstimateError, Vce};
+use crate::wls::{add_outer, sandwich, validate_and_trim, wald_f, Sample};
+use crate::{EstimateError, Vce, WeightKind};
 
 const MAX_ITERATIONS: usize = 300;
 const MAX_HALVINGS: usize = 60;
@@ -34,7 +34,7 @@ fn index(row: &[f64], b: &[f64]) -> f64 {
     row.iter().zip(b).map(|(x, b)| x * b).sum()
 }
 
-fn evaluate<M>(rows: &[Vec<f64>], y: &[bool], b: &[f64], model: &M) -> Evaluation
+fn evaluate<M>(rows: &[Vec<f64>], y: &[bool], w: &[f64], b: &[f64], model: &M) -> Evaluation
 where
     M: Fn(bool, f64) -> Contribution,
 {
@@ -44,15 +44,15 @@ where
         gradient: vec![0.0; k],
         neg_hessian: vec![vec![0.0; k]; k],
     };
-    for (row, &outcome) in rows.iter().zip(y) {
+    for ((row, &outcome), &weight) in rows.iter().zip(y).zip(w) {
         let c = model(outcome, index(row, b));
-        evaluation.ll += c.ll;
+        evaluation.ll += weight * c.ll;
         evaluation
             .gradient
             .iter_mut()
             .zip(row)
-            .for_each(|(g, x)| *g += c.d1 * x);
-        add_outer(&mut evaluation.neg_hessian, row, -c.d2);
+            .for_each(|(g, x)| *g += weight * c.d1 * x);
+        add_outer(&mut evaluation.neg_hessian, row, -weight * c.d2);
     }
     evaluation
 }
@@ -83,6 +83,7 @@ fn reldif(a: f64, b: f64) -> f64 {
 pub(crate) fn newton_raphson<M>(
     rows: &[Vec<f64>],
     y: &[bool],
+    w: &[f64],
     start: Vec<f64>,
     model: M,
 ) -> Result<Maximum, EstimateError>
@@ -90,14 +91,14 @@ where
     M: Fn(bool, f64) -> Contribution,
 {
     let mut b = start;
-    let mut current = evaluate(rows, y, &b, &model);
+    let mut current = evaluate(rows, y, w, &b, &model);
     let mut log = vec![current.ll];
     for _ in 0..MAX_ITERATIONS {
         let step = solve(&current.neg_hessian, &current.gradient)
             .ok_or(EstimateError::ConvergenceNotAchieved)?;
         let try_scale = |scale: f64| {
             let candidate: Vec<f64> = b.iter().zip(&step).map(|(b, s)| b + scale * s).collect();
-            let evaluation = evaluate(rows, y, &candidate, &model);
+            let evaluation = evaluate(rows, y, w, &candidate, &model);
             (candidate, evaluation)
         };
         let mut scale = 1.0;
@@ -241,28 +242,30 @@ pub fn binary_ml(
     x: &[Vec<f64>],
     constant: bool,
     link: Link,
+    weights: Option<(WeightKind, &[f64])>,
     vce: Vce,
 ) -> Result<BinaryFit, EstimateError> {
+    let Sample { y, x, w, clusters } = validate_and_trim(y, x, weights, vce)?;
+    let frequency = matches!(weights, Some((WeightKind::Frequency, _)));
+    let vce = match (&clusters, weights) {
+        (Some(ids), _) => Vce::Cluster(ids),
+        (None, Some((WeightKind::Probability, _))) => Vce::Robust,
+        _ => vce,
+    };
     let n = y.len();
-    let lengths_ok = x.iter().all(|c| c.len() == n)
-        && match vce {
-            Vce::Cluster(ids) => ids.len() == n,
-            _ => true,
-        };
-    if !lengths_ok {
-        return Err(EstimateError::LengthMismatch);
-    }
-    if n == 0 {
-        return Err(EstimateError::NoObservations);
-    }
-    if y.iter().chain(x.iter().flatten()).any(|v| v.is_nan()) {
-        return Err(EstimateError::MissingValue);
-    }
+    let n_eff = if frequency { w.iter().sum() } else { n as f64 };
     let outcome: Vec<bool> = y.iter().map(|&v| v != 0.0).collect();
     let successes = outcome.iter().filter(|&&o| o).count();
     if successes == 0 || successes == n {
         return Err(EstimateError::OutcomeDoesNotVary);
     }
+    let success_share = outcome
+        .iter()
+        .zip(&w)
+        .filter(|(o, _)| **o)
+        .map(|(_, w)| w)
+        .sum::<f64>()
+        / w.iter().sum::<f64>();
     let mut columns = x.to_vec();
     if constant {
         columns.push(vec![1.0; n]);
@@ -276,12 +279,12 @@ pub fn binary_ml(
     let mut start = vec![0.0; kept.len()];
     if has_constant {
         if let Some(last) = start.last_mut() {
-            *last = link.start(successes as f64 / n as f64);
+            *last = link.start(success_share);
         }
     }
     let model = |o: bool, xb: f64| link.contribution(o, xb);
-    let ll_0 = evaluate(&rows, &outcome, &start, &model).ll;
-    let maximum = newton_raphson(&rows, &outcome, start, model)?;
+    let ll_0 = evaluate(&rows, &outcome, &w, &start, &model).ll;
+    let maximum = newton_raphson(&rows, &outcome, &w, start, model)?;
     let df_m = kept.len() - usize::from(has_constant);
 
     let scores: Vec<f64> = rows
@@ -295,16 +298,19 @@ pub fn binary_ml(
     let (core, n_clust) = match vce {
         Vce::Ols => (maximum.neg_hessian_inverse.clone(), None),
         Vce::Robust => {
-            let ids: Vec<i64> = (0..n as i64).collect();
-            let (meat, _) = cluster_meat(&rows, &scores, &ids);
-            let nf = n as f64;
+            let mut meat = vec![vec![0.0; kept.len()]; kept.len()];
+            for ((row, score), weight) in rows.iter().zip(&scores).zip(&w) {
+                let factor = if frequency { *weight } else { weight * weight };
+                add_outer(&mut meat, row, factor * score * score);
+            }
             (
-                sandwich(&maximum.neg_hessian_inverse, &meat, nf / (nf - 1.0)),
+                sandwich(&maximum.neg_hessian_inverse, &meat, n_eff / (n_eff - 1.0)),
                 None,
             )
         }
         Vce::Cluster(ids) => {
-            let (meat, g) = cluster_meat(&rows, &scores, ids);
+            let weighted: Vec<f64> = scores.iter().zip(&w).map(|(s, w)| s * w).collect();
+            let (meat, g) = cluster_meat(&rows, &weighted, ids);
             if g < 2 {
                 return Err(EstimateError::TooFewClusters);
             }
@@ -331,7 +337,7 @@ pub fn binary_ml(
         }
     }
     Ok(BinaryFit {
-        n,
+        n: n_eff as usize,
         n_clust,
         b,
         v,
@@ -369,7 +375,7 @@ mod tests {
     #[test]
     fn logit_saturated_binary_regressor_is_exact() {
         let (y, x) = saturated_data();
-        let fit = binary_ml(&y, &x, true, Link::Logit, Vce::Ols).unwrap();
+        let fit = binary_ml(&y, &x, true, Link::Logit, None, Vce::Ols).unwrap();
         let logit = |p: f64| (p / (1.0 - p)).ln();
         let (p0, p1) = (0.2, 4.0 / 6.0);
         close(fit.b[1], logit(p0), 1e-8);
@@ -393,7 +399,7 @@ mod tests {
     #[test]
     fn probit_saturated_binary_regressor_is_exact() {
         let (y, x) = saturated_data();
-        let fit = binary_ml(&y, &x, true, Link::Probit, Vce::Ols).unwrap();
+        let fit = binary_ml(&y, &x, true, Link::Probit, None, Vce::Ols).unwrap();
         let (p0, p1) = (0.2, 4.0 / 6.0);
         let (z0, z1) = (normal_quantile(p0), normal_quantile(p1));
         close(fit.b[1], z0, 1e-8);
@@ -413,7 +419,7 @@ mod tests {
         let x = vec![vec![0.5, 1.2, 2.0, 2.2, 3.1, 3.3, 4.0, 4.8, 5.5, 6.1]];
         let y = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0];
         for link in [Link::Logit, Link::Probit] {
-            let fit = binary_ml(&y, &x, true, link, Vce::Ols).unwrap();
+            let fit = binary_ml(&y, &x, true, link, None, Vce::Ols).unwrap();
             let mut gradient = [0.0, 0.0];
             for i in 0..y.len() {
                 let xb = fit.b[0] * x[0][i] + fit.b[1];
@@ -432,10 +438,10 @@ mod tests {
         let y = [1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0];
         let p = 3.0 / 8.0;
         let information = 8.0 * p * (1.0 - p);
-        let robust = binary_ml(&y, &[], true, Link::Logit, Vce::Robust).unwrap();
+        let robust = binary_ml(&y, &[], true, Link::Logit, None, Vce::Robust).unwrap();
         close(robust.v[0][0], 8.0 / 7.0 / information, 1e-10);
         let ids = [1, 1, 1, 1, 2, 2, 2, 2];
-        let cluster = binary_ml(&y, &[], true, Link::Logit, Vce::Cluster(&ids)).unwrap();
+        let cluster = binary_ml(&y, &[], true, Link::Logit, None, Vce::Cluster(&ids)).unwrap();
         let (u1, u2) = (2.0 - 4.0 * p, 1.0 - 4.0 * p);
         close(
             cluster.v[0][0],
@@ -446,23 +452,95 @@ mod tests {
     }
 
     #[test]
+    fn fweights_equal_replicated_rows() {
+        let x = [0.5, 1.2, 2.0, 2.2, 3.1, 3.3, 4.0];
+        let y = [0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0];
+        let w = [2.0, 1.0, 3.0, 1.0, 2.0, 1.0, 2.0];
+        let ids = [1, 1, 2, 2, 3, 3, 3];
+        let repeat = |v: &[f64]| -> Vec<f64> {
+            v.iter()
+                .zip(&w)
+                .flat_map(|(a, n)| std::iter::repeat(*a).take(*n as usize))
+                .collect()
+        };
+        let repeated_ids: Vec<i64> = ids
+            .iter()
+            .zip(&w)
+            .flat_map(|(a, n)| std::iter::repeat(*a).take(*n as usize))
+            .collect();
+        let weights = Some((WeightKind::Frequency, &w[..]));
+        for link in [Link::Logit, Link::Probit] {
+            for (vce, long_vce) in [
+                (Vce::Ols, Vce::Ols),
+                (Vce::Robust, Vce::Robust),
+                (Vce::Cluster(&ids), Vce::Cluster(&repeated_ids)),
+            ] {
+                let weighted = binary_ml(&y, &[x.to_vec()], true, link, weights, vce).unwrap();
+                let long =
+                    binary_ml(&repeat(&y), &[repeat(&x)], true, link, None, long_vce).unwrap();
+                assert_eq!(weighted.n, 12);
+                assert_eq!(weighted.n, long.n);
+                close(weighted.ll, long.ll, 1e-10);
+                close(weighted.ll_0, long.ll_0, 1e-10);
+                close(weighted.chi2, long.chi2, 1e-8);
+                for (a, b) in weighted.b.iter().zip(&long.b) {
+                    close(*a, *b, 1e-8);
+                }
+                for (a, b) in weighted.v.iter().flatten().zip(long.v.iter().flatten()) {
+                    close(*a, *b, 1e-8);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pweight_constant_only_sandwich_hand_value() {
+        let y = [1.0, 0.0, 0.0, 1.0, 1.0, 0.0];
+        let w = [1.0, 2.0, 3.0, 1.5, 0.5, 2.0];
+        let total: f64 = w.iter().sum();
+        let p = (1.0 + 1.5 + 0.5) / total;
+        let information = total * p * (1.0 - p);
+        let meat: f64 = y.iter().zip(&w).map(|(y, w)| (w * (y - p)).powi(2)).sum();
+        let expected = 6.0 / 5.0 * meat / information.powi(2);
+        let weights = Some((WeightKind::Probability, &w[..]));
+        for vce in [Vce::Ols, Vce::Robust] {
+            let fit = binary_ml(&y, &[], true, Link::Logit, weights, vce).unwrap();
+            close(fit.b[0], (p / (1.0 - p)).ln(), 1e-8);
+            close(fit.v[0][0], expected, 1e-8);
+            assert_eq!(fit.n, 6);
+        }
+        let scaled: Vec<f64> = w.iter().map(|w| w * 10.0).collect();
+        let fit = binary_ml(
+            &y,
+            &[],
+            true,
+            Link::Logit,
+            Some((WeightKind::Probability, &scaled)),
+            Vce::Ols,
+        )
+        .unwrap();
+        close(fit.v[0][0], expected, 1e-8);
+    }
+
+    #[test]
     fn collinear_regressor_is_omitted() {
         let x = vec![vec![0.0, 1.0, 2.0, 3.0, 4.0], vec![0.0, 2.0, 4.0, 6.0, 8.0]];
         let y = [0.0, 1.0, 0.0, 1.0, 1.0];
-        let fit = binary_ml(&y, &x, true, Link::Logit, Vce::Ols).unwrap();
+        let fit = binary_ml(&y, &x, true, Link::Logit, None, Vce::Ols).unwrap();
         assert_eq!(fit.omitted, vec![false, true, false]);
         assert_eq!(fit.df_m, 1);
     }
 
     #[test]
     fn errors() {
-        let constant_outcome = binary_ml(&[1.0, 1.0], &[], true, Link::Logit, Vce::Ols);
+        let constant_outcome = binary_ml(&[1.0, 1.0], &[], true, Link::Logit, None, Vce::Ols);
         assert_eq!(constant_outcome, Err(EstimateError::OutcomeDoesNotVary));
         let separated = binary_ml(
             &[0.0, 0.0, 1.0, 1.0],
             &[vec![1.0, 2.0, 3.0, 4.0]],
             true,
             Link::Logit,
+            None,
             Vce::Ols,
         );
         assert_eq!(separated, Err(EstimateError::PerfectPrediction));

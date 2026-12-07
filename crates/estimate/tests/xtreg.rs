@@ -7,7 +7,7 @@ use arrow_array::Float64Array;
 use opendo_commands::{DataState, Registry};
 use opendo_data::{dataset_from_dta, StorageType};
 use opendo_dta::read_dta;
-use opendo_estimate::{fixed_effects, random_effects, register_panel, EStore};
+use opendo_estimate::{fixed_effects, random_effects, register_panel, EStore, PanelOptions, Vce};
 use opendo_lang::Context;
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -64,7 +64,7 @@ fn xtreg_fe_stores_fixed_effects_fit() -> TestResult {
     let mut state = state()?;
     run("xtset id", &mut state)?;
     run("xtreg y x z, fe", &mut state)?;
-    let fit = fixed_effects(&Y, &[X.to_vec(), Z.to_vec()], &ID)?;
+    let fit = fixed_effects(&Y, &[X.to_vec(), Z.to_vec()], &ID, &PanelOptions::default())?;
     let e = store(&state)?;
     assert_eq!(e.names, ["x", "z", "_cons"]);
     assert!(e.b.iter().zip(&fit.b).all(|(a, b)| close(*a, *b)));
@@ -85,7 +85,7 @@ fn xtreg_defaults_to_random_effects() -> TestResult {
     let mut state = state()?;
     run("xtset id", &mut state)?;
     run("xtreg y x z", &mut state)?;
-    let fit = random_effects(&Y, &[X.to_vec(), Z.to_vec()], &ID)?;
+    let fit = random_effects(&Y, &[X.to_vec(), Z.to_vec()], &ID, Vce::Ols)?;
     let e = store(&state)?;
     assert!(e.b.iter().zip(&fit.b).all(|(a, b)| close(*a, *b)));
     assert_eq!(e.macros["model"], "re");
@@ -102,7 +102,7 @@ fn xtreg_defaults_to_random_effects() -> TestResult {
 fn areg_matches_fe_slopes_and_lsdv_r2() -> TestResult {
     let mut state = state()?;
     run("areg y x z, absorb(id)", &mut state)?;
-    let fit = fixed_effects(&Y, &[X.to_vec(), Z.to_vec()], &ID)?;
+    let fit = fixed_effects(&Y, &[X.to_vec(), Z.to_vec()], &ID, &PanelOptions::default())?;
     let e = store(&state)?;
     assert!(e.b.iter().zip(&fit.b).all(|(a, b)| close(*a, *b)));
     assert_eq!(e.macros["cmd"], "areg");
@@ -110,6 +110,51 @@ fn areg_matches_fe_slopes_and_lsdv_r2() -> TestResult {
     assert_eq!(e.scalars["df_a"], 4.0);
     assert!(close(e.scalars["r2"], 1.0 - fit.rss / fit.tss));
     assert!(state.output.contains("(5 categories)"));
+    Ok(())
+}
+
+#[test]
+fn robust_xtreg_clusters_on_panel_and_areg_drops_absorbed_test() -> TestResult {
+    let mut state = state()?;
+    run("xtset id", &mut state)?;
+    let pairs = [
+        ("xtreg y x z, fe vce(cluster id)", "xtreg y x z, fe robust"),
+        (
+            "xtreg y x z [aw=id], fe vce(cluster id)",
+            "xtreg y x z [pw=id], fe",
+        ),
+    ];
+    for (reference, command) in pairs {
+        run(reference, &mut state)?;
+        let cluster = store(&state)?.v.clone();
+        state.output.clear();
+        run(command, &mut state)?;
+        let e = store(&state)?;
+        assert!(e
+            .v
+            .iter()
+            .flatten()
+            .zip(cluster.iter().flatten())
+            .all(|(a, b)| close(*a, *b)));
+        assert_eq!((e.scalars["N_clust"], e.scalars["df_r"]), (5.0, 4.0));
+        assert_eq!(e.macros["clustvar"], "id");
+    }
+    assert!(state
+        .output
+        .contains("(Std. Err. adjusted for 5 clusters in id)"));
+    assert!(state.output.contains("F(2,4)"));
+    assert!(!state.output.contains("F test that all u_i=0"));
+    run("xtreg y x z, re vce(robust)", &mut state)?;
+    assert_eq!(store(&state)?.scalars["N_clust"], 5.0);
+    state.output.clear();
+    run("areg y x z [aw=x], absorb(id) vce(robust)", &mut state)?;
+    let e = store(&state)?;
+    assert_eq!(
+        (e.macros["vce"].as_str(), e.macros["wtype"].as_str()),
+        ("robust", "aweight")
+    );
+    assert!(state.output.contains("Robust"));
+    assert!(!state.output.contains("categories"));
     Ok(())
 }
 
@@ -138,8 +183,11 @@ fn errors_use_stata_codes() -> TestResult {
     assert_eq!(code("xtset id t", &mut state), Err(111));
     run("xtset id", &mut state)?;
     assert_eq!(code("xtreg", &mut state), Err(100));
-    assert_eq!(code("xtreg y x, fe robust", &mut state), Err(198));
-    assert_eq!(code("xtreg y x [fw=id], fe", &mut state), Err(101));
+    assert_eq!(code("xtreg y x, fe bogus", &mut state), Err(198));
+    assert_eq!(code("xtreg y x [fw=id], re", &mut state), Err(101));
+    assert_eq!(code("xtreg y x [iw=id], fe", &mut state), Err(101));
+    assert_eq!(code("xtreg y x [fw=x], fe", &mut state), Err(199));
+    assert_eq!(code("xtreg y x, fe vce(cluster x)", &mut state), Err(498));
     assert_eq!(code("xtreg y nope, fe", &mut state), Err(111));
     assert_eq!(code("xtreg y x if id > 9, fe", &mut state), Err(2000));
     assert_eq!(code("areg y x in 1/3, absorb(x)", &mut state), Err(2001));

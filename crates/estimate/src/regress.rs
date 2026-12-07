@@ -65,6 +65,35 @@ pub(crate) fn sample(columns: &[Vec<Option<f64>>], selected: &[bool]) -> (Vec<f6
     (take(&columns[0]), columns[1..].iter().map(take).collect())
 }
 
+pub(crate) fn weight_choice(
+    command: &Command,
+    allowed: &[crate::WeightKind],
+) -> Result<Option<(crate::WeightKind, String)>, StataError> {
+    use opendo_lang::WeightKind as Parsed;
+    let Some(weight) = &command.weight else {
+        return Ok(None);
+    };
+    let (kind, word) = match weight.kind {
+        Parsed::Frequency => (Some(crate::WeightKind::Frequency), "fweight"),
+        Parsed::Analytic => (Some(crate::WeightKind::Analytic), "aweight"),
+        Parsed::Probability => (Some(crate::WeightKind::Probability), "pweight"),
+        Parsed::Importance => (None, "iweight"),
+        Parsed::Unspecified => (None, "weight"),
+    };
+    match kind {
+        Some(kind) if allowed.contains(&kind) => Ok(Some((kind, weight.exp.trim().to_string()))),
+        _ => Err(StataError::new(101, format!("{word} not allowed"))),
+    }
+}
+
+pub(crate) fn weight_word(kind: crate::WeightKind) -> &'static str {
+    match kind {
+        crate::WeightKind::Frequency => "fweight",
+        crate::WeightKind::Analytic => "aweight",
+        crate::WeightKind::Probability => "pweight",
+    }
+}
+
 pub(crate) fn estimate_error(error: EstimateError) -> StataError {
     StataError::new(error.r_code() as i32, error.to_string())
 }

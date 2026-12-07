@@ -37,14 +37,14 @@ pub struct WlsFit {
     pub rmse: f64,
 }
 
-struct Sample {
-    y: Vec<f64>,
-    x: Vec<Vec<f64>>,
-    w: Vec<f64>,
-    clusters: Option<Vec<i64>>,
+pub(crate) struct Sample {
+    pub y: Vec<f64>,
+    pub x: Vec<Vec<f64>>,
+    pub w: Vec<f64>,
+    pub clusters: Option<Vec<i64>>,
 }
 
-fn validate_and_trim(
+pub(crate) fn validate_and_trim(
     y: &[f64],
     x: &[Vec<f64>],
     weights: Option<(WeightKind, &[f64])>,
