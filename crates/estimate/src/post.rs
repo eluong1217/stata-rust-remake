@@ -13,6 +13,7 @@ pub fn register_postestimation(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Test));
     registry.register(Box::new(Lincom));
     registry.register(Box::new(Estimates));
+    registry.register(Box::new(crate::margins::Margins));
 }
 
 pub(crate) fn current(state: &DataState) -> Result<&EStore, StataError> {
@@ -64,7 +65,10 @@ fn binary_link(store: &EStore) -> Option<Link> {
     }
 }
 
-fn variable_values(state: &DataState, name: &str) -> Result<Vec<Option<f64>>, StataError> {
+pub(crate) fn variable_values(
+    state: &DataState,
+    name: &str,
+) -> Result<Vec<Option<f64>>, StataError> {
     let expr = opendo_lang::parse_expression(name)
         .map_err(|error| StataError::new(198, error.to_string()))?;
     match opendo_eval::evaluate(&expr, &state.data).map_err(eval_error)? {
