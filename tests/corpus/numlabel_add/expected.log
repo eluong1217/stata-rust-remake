@@ -1,1 +1,86 @@
-NEEDS_STATA_OUTPUT
+----------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/numlabel_add/
+> expected.log
+  log type:  text
+ opened on:   7 Dec 2026, 05:21:27
+
+. clear
+
+. input byte id byte grp
+
+           id       grp
+  1. 1 1
+  2. 2 2
+  3. 3 1
+  4. 4 2
+  5. end
+
+. label define grp 1 "alpha" 2 "beta"
+
+. label values grp grp
+
+. save input, replace
+file input.dta saved
+
+. 
+. use input, clear
+
+. numlabel grp, add
+
+. tabulate grp
+
+        grp |      Freq.     Percent        Cum.
+------------+-----------------------------------
+   1. alpha |          2       50.00       50.00
+    2. beta |          2       50.00      100.00
+------------+-----------------------------------
+      Total |          4      100.00
+
+. numlabel grp, add
+(no value label to be modified)
+
+. label list grp
+grp:
+           1 1. alpha
+           2 2. beta
+
+. numlabel grp, remove
+
+. tabulate grp
+
+        grp |      Freq.     Percent        Cum.
+------------+-----------------------------------
+      alpha |          2       50.00       50.00
+       beta |          2       50.00      100.00
+------------+-----------------------------------
+      Total |          4      100.00
+
+. numlabel, add mask("#) ")
+
+. tabulate grp
+
+        grp |      Freq.     Percent        Cum.
+------------+-----------------------------------
+   1) alpha |          2       50.00       50.00
+    2) beta |          2       50.00      100.00
+------------+-----------------------------------
+      Total |          4      100.00
+
+. numlabel _all, remove mask("#) ")
+
+. label list grp
+grp:
+           1 alpha
+           2 beta
+
+. capture numlabel nolbl, add
+
+. display _rc
+111
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file
