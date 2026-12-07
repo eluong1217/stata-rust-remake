@@ -299,26 +299,47 @@ impl MainWindow {
 }
 
 fn tool_button(ui: &mut egui::Ui, icon: &str, label: &str) -> egui::Response {
-    let mut job = egui::text::LayoutJob {
-        halign: egui::Align::Center,
-        ..Default::default()
-    };
-    let color = if icon == icons::PLAY {
+    let icon_color = if icon == icons::PLAY {
         theme::COMMAND
     } else {
         theme::TEXT
     };
-    job.append(
-        icon,
-        0.0,
-        egui::TextFormat::simple(egui::FontId::proportional(20.0), color),
-    );
-    job.append(
-        &format!("\n{label}"),
-        0.0,
-        egui::TextFormat::simple(egui::FontId::proportional(13.0), theme::TEXT),
-    );
-    ui.add(egui::Button::new(job).frame(false))
+    let (icon_galley, label_galley) = ui.fonts(|fonts| {
+        (
+            fonts.layout_no_wrap(icon.into(), egui::FontId::proportional(20.0), icon_color),
+            fonts.layout_no_wrap(label.into(), egui::FontId::proportional(13.0), theme::TEXT),
+        )
+    });
+    let padding = ui.spacing().button_padding;
+    let gap = 2.0;
+    let size = egui::vec2(
+        icon_galley.size().x.max(label_galley.size().x),
+        icon_galley.size().y + gap + label_galley.size().y,
+    ) + 2.0 * padding;
+    let (_, rect) = ui.allocate_space(size);
+    let id = egui::Id::new(("main_toolbar", label));
+    let response = ui.interact(rect, id, egui::Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
+    });
+
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        if response.hovered() || response.has_focus() || response.is_pointer_button_down_on() {
+            let visuals = ui.style().interact(&response);
+            painter.rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
+        }
+        let icon_y = rect.top() + padding.y;
+        let label_y = icon_y + icon_galley.size().y + gap;
+        for (galley, y, color) in [
+            (icon_galley, icon_y, icon_color),
+            (label_galley, label_y, theme::TEXT),
+        ] {
+            let x = rect.center().x - galley.size().x / 2.0;
+            painter.galley(egui::pos2(x, y), galley, color);
+        }
+    }
+    response
 }
 
 #[cfg(test)]
@@ -331,6 +352,72 @@ mod tests {
             button: egui::PointerButton::Primary,
             pressed,
             modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn toolbar_buttons_contain_their_labels_without_overlapping() {
+        let labels = [
+            "New",
+            "Open",
+            "Data Editor",
+            "Viewer",
+            "Do-file Editor",
+            "Run",
+            "Settings",
+        ];
+        for (width, wraps) in [(720.0, false), (200.0, true)] {
+            let ctx = egui::Context::default();
+            theme::apply(&ctx);
+            let mut window = MainWindow::default();
+            let mut shell = Shell::default();
+            let mut editors = Editors::default();
+            let frame = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(width, 380.0),
+                )),
+                ..Default::default()
+            };
+            let mut show_toolbar = |ctx: &egui::Context| {
+                egui::TopBottomPanel::top("toolbar")
+                    .frame(theme::toolbar_frame())
+                    .show(ctx, |ui| window.toolbar(ui, &mut shell, &mut editors));
+            };
+            let _ = ctx.run(frame.clone(), &mut show_toolbar);
+            let output = ctx.run(frame, show_toolbar);
+            let mut rects: Vec<egui::Rect> = Vec::new();
+            for label in labels {
+                let button = ctx
+                    .read_response(egui::Id::new(("main_toolbar", label)))
+                    .expect(label);
+                let (text, clip_rect) = output
+                    .shapes
+                    .iter()
+                    .find_map(|shape| {
+                        let egui::Shape::Text(text) = &shape.shape else {
+                            return None;
+                        };
+                        (text.galley.text() == label).then_some((text, shape.clip_rect))
+                    })
+                    .expect(label);
+                let bounds = text.visual_bounding_rect();
+                assert!(
+                    button.rect.contains_rect(bounds),
+                    "{label} at {width}: {bounds:?} outside {:?}",
+                    button.rect
+                );
+                assert!(
+                    clip_rect.contains_rect(bounds),
+                    "{label} at {width}: {bounds:?} is clipped by {clip_rect:?}"
+                );
+                assert!(
+                    rects.iter().all(|rect| !rect.intersects(button.rect)),
+                    "{label} overlaps another button at {width}"
+                );
+                rects.push(button.rect);
+            }
+            assert_eq!(rects[0].top() < rects[labels.len() - 1].top(), wraps);
         }
     }
 
@@ -358,7 +445,7 @@ mod tests {
                 window.show(ctx, &mut shell, &mut editors)
             });
             let visible_text = |label: &str| {
-                output.shapes.iter().find_map(|shape| {
+                output.shapes.iter().rev().find_map(|shape| {
                     let egui::Shape::Text(text) = &shape.shape else {
                         return None;
                     };
