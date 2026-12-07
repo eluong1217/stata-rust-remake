@@ -5,7 +5,10 @@ use opendo_lang::{Command, Context, StataError};
 
 use crate::binary::{cluster_ids, vce_option, VceChoice};
 use crate::dist::{chi2_upper_tail, f_upper_tail, normal_quantile, normal_two_sided_p};
-use crate::regress::{estimate_error, numeric_column, sample, weight_choice, weight_word};
+use crate::post::install;
+use crate::regress::{
+    estimate_error, numeric_column, sample, sample_mask, weight_choice, weight_word,
+};
 use crate::table::{fit_g, fit_g9, fit_g_width};
 use crate::{
     coefficient_table, fixed_effects, random_effects, EStore, OlsFit, PanelFit, PanelOptions, Vce,
@@ -185,6 +188,7 @@ struct Prepared {
     weight: Option<(WeightKind, String)>,
     robust: bool,
     fit: PanelFit,
+    mask: Vec<bool>,
 }
 
 fn allowed_weights(model: Model) -> &'static [WeightKind] {
@@ -271,6 +275,7 @@ fn prepare(
     }
     let selected = selected_rows(command, &state.data)?;
     let (y, mut x) = sample(&columns, &selected);
+    let mask = sample_mask(&columns, &selected);
     let weight_values = weight.as_ref().and_then(|_| x.pop());
     let cluster_values = cluster_var.as_ref().and_then(|_| x.pop());
     let keys = x.pop().unwrap_or_default();
@@ -316,6 +321,7 @@ fn prepare(
         weight,
         robust,
         fit,
+        mask,
     })
 }
 
@@ -642,6 +648,7 @@ fn store(p: &Prepared, model: Model) -> EStore {
         b: fit.b.clone(),
         v: fit.v.clone(),
         names: p.names.clone(),
+        sample: Vec::new(),
     }
 }
 
@@ -662,7 +669,8 @@ fn execute(
             state.print(line.trim_end());
         }
     }
-    state.estimates = Some(Box::new(store(&prepared, options.model)));
+    let store = store(&prepared, options.model);
+    install(state, store, prepared.mask);
     Ok(())
 }
 

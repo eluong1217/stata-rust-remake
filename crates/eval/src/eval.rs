@@ -12,6 +12,10 @@ pub fn evaluate(expr: &Expr, data: &Dataset) -> Result<Column, EvalError> {
     Evaluator { data }.eval(expr)
 }
 
+fn is_sample_flag(name: &str, arguments: &[Expr]) -> bool {
+    matches!((name, arguments), ("e", [Expr::Variable(item)]) if item == "sample")
+}
+
 struct Evaluator<'a> {
     data: &'a Dataset,
 }
@@ -31,6 +35,14 @@ impl Evaluator<'_> {
             Expr::ObservationNumber => Column::Numeric((1..=rows).map(count).collect()),
             Expr::ObservationCount => constant(count(rows)),
             Expr::Subscript { name, index } => self.subscript(name, index)?,
+            Expr::Call { name, arguments } if is_sample_flag(name, arguments) => {
+                let mask = self.data.estimation_sample();
+                Column::Numeric(
+                    (0..rows)
+                        .map(|row| number(f64::from(mask.is_some_and(|m| m[row]))))
+                        .collect(),
+                )
+            }
             Expr::Call { name, arguments } => {
                 let arguments = arguments
                     .iter()

@@ -122,6 +122,7 @@ pub fn bind(expr: &Expr, data: &Dataset, results: &Results) -> Result<Expr, Stat
                 .cloned()
                 .ok_or_else(|| StataError::new(111, format!("scalar {scalar} not found")))?
                 .into_expr(),
+            ("e", [Expr::Variable(item)]) if item == "sample" => expr.clone(),
             ("r" | "e", [Expr::Variable(item)]) => {
                 let store = if name == "r" { &results.r } else { &results.e };
                 store

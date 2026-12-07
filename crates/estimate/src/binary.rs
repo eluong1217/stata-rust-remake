@@ -3,6 +3,7 @@ use opendo_lang::{Command, Context, StataError};
 
 use crate::fvdisplay::{label_cell, layout, Line};
 use crate::ml::{binary_ml, BinaryFit, Link};
+use crate::post::install;
 use crate::regress::{
     estimate_error, inputs, layout_text, single_variable, weight_choice, weight_word, Inputs,
     LAYOUT_KEY,
@@ -266,6 +267,7 @@ fn estimates(
         b: fit.b.clone(),
         v: fit.v.clone(),
         names,
+        sample: Vec::new(),
     }
 }
 
@@ -310,6 +312,7 @@ impl StataCommand<DataState> for Binary {
                 x,
                 names: mut coefficient_names,
                 layout,
+                mask,
             },
             mut extra_columns,
         ) = inputs(command, state, &extras)?;
@@ -362,7 +365,7 @@ impl StataCommand<DataState> for Binary {
                 .insert("wtype".into(), weight_word(*kind).into());
             store.macros.insert("wexp".into(), format!("= {exp}"));
         }
-        state.estimates = Some(Box::new(store));
+        install(state, store, mask);
         Ok(())
     }
 }

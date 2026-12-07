@@ -23,6 +23,12 @@ pub(crate) fn current(state: &DataState) -> Result<&EStore, StataError> {
         .ok_or_else(|| StataError::new(301, "last estimates not found"))
 }
 
+pub(crate) fn install(state: &mut DataState, mut store: EStore, mask: Vec<bool>) {
+    state.data.set_estimation_sample(Some(mask.clone()));
+    store.sample = mask;
+    state.estimates = Some(Box::new(store));
+}
+
 fn expression_text(command: &Command) -> String {
     match &command.exp {
         Some(exp) => format!("{} = {}", command.arguments.trim(), exp),
@@ -436,6 +442,7 @@ impl StataCommand<DataState> for Estimates {
                         StataError::new(111, format!("estimation result {name} not found"))
                     })?
                     .clone();
+                state.data.set_estimation_sample(Some(store.sample.clone()));
                 state.estimates = Some(Box::new(store));
             }
             _ => return Err(StataError::new(198, "invalid syntax")),

@@ -105,6 +105,7 @@ impl StataCommand<DataState> for Estpost {
 
 fn post(state: &mut DataState, subcommand: &str, matrices: Vec<(String, Matrix)>) {
     state.estimates = None;
+    state.data.set_estimation_sample(None);
     let e = &mut state.results.e;
     e.clear();
     e.macros.push(("cmd".to_string(), "estpost".to_string()));
