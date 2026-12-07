@@ -12,6 +12,7 @@ pub fn register_ado(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Display));
     registry.register(Box::new(Levelsof));
     registry.register(Box::new(Input));
+    registry.register(Box::new(SetObs));
 }
 
 struct Display;
@@ -228,21 +229,31 @@ impl StataCommand<DataState> for Input {
         }
         let mut lines = command.raw.lines();
         let variables = declared_variables(lines.next().unwrap_or(""))?;
-        let mut columns: Vec<Vec<NumericValue>> = vec![Vec::new(); variables.len()];
+        let mut columns: Vec<Column> = variables
+            .iter()
+            .map(|(_, storage)| {
+                if storage.is_string() {
+                    Column::Text(Vec::new())
+                } else {
+                    Column::Numeric(Vec::new())
+                }
+            })
+            .collect();
         for line in lines {
-            let tokens: Vec<&str> = line.split_whitespace().collect();
+            let tokens = input_tokens(line)?;
             if tokens.len() != variables.len() {
                 return Err(invalid_syntax());
             }
             for (column, token) in columns.iter_mut().zip(tokens) {
-                column.push(input_number(token, state)?);
+                match column {
+                    Column::Numeric(values) => values.push(input_number(&token, state)?),
+                    Column::Text(values) => values.push(token),
+                }
             }
         }
         let mut data = Dataset::new();
-        for ((name, storage), values) in variables.into_iter().zip(columns) {
-            let array = Column::Numeric(values)
-                .into_array(storage)
-                .map_err(eval_error)?;
+        for ((name, storage), column) in variables.into_iter().zip(columns) {
+            let array = column.into_array(storage).map_err(eval_error)?;
             data.add_variable(&name, storage, array)
                 .map_err(data_error)?;
         }
@@ -257,8 +268,7 @@ fn declared_variables(header: &str) -> Result<Vec<(String, StorageType)>, StataE
     let mut variables = Vec::new();
     for word in header.split_whitespace() {
         match word.parse::<StorageType>() {
-            Ok(declared) if !declared.is_string() => storage = declared,
-            Ok(_) => return Err(StataError::new(198, "string input not implemented")),
+            Ok(declared) => storage = declared,
             Err(_) => {
                 variables.push((word.to_string(), storage));
                 storage = StorageType::Float;
@@ -275,5 +285,60 @@ fn input_number(token: &str, state: &DataState) -> Result<NumericValue, StataErr
     match evaluate_scalar(token, &state.results)? {
         Value::Number(value) => Ok(value),
         Value::Text(_) => Err(StataError::new(109, "type mismatch")),
+    }
+}
+
+fn input_tokens(line: &str) -> Result<Vec<String>, StataError> {
+    let mut tokens = Vec::new();
+    let mut rest = line.trim_start();
+    while !rest.is_empty() {
+        let (token, tail) = match rest.strip_prefix('"') {
+            Some(quoted) => quoted.split_once('"').ok_or_else(invalid_syntax)?,
+            None => rest.split_once(char::is_whitespace).unwrap_or((rest, "")),
+        };
+        tokens.push(token.to_string());
+        rest = tail.trim_start();
+    }
+    Ok(tokens)
+}
+
+struct SetObs;
+
+impl StataCommand<DataState> for SetObs {
+    fn name(&self) -> &'static str {
+        "set"
+    }
+    fn min_abbrev(&self) -> usize {
+        3
+    }
+    fn syntax(&self) -> &'static str {
+        "obs #"
+    }
+    fn run(
+        &self,
+        command: &Command,
+        state: &mut DataState,
+        _context: Context,
+    ) -> Result<(), StataError> {
+        let words: Vec<&str> = command.raw.split_whitespace().collect();
+        let [option, count] = words[..] else {
+            return Err(invalid_syntax());
+        };
+        if option != "obs" {
+            return Err(StataError::new(198, "set option not implemented"));
+        }
+        let target = match input_number(count, state)?.as_number() {
+            Some(n) if n >= 0.0 && n.fract() == 0.0 => n as usize,
+            _ => return Err(StataError::new(198, "invalid number of observations")),
+        };
+        if target < state.data.n_obs() {
+            return Err(StataError::new(
+                198,
+                "may not decrease number of observations",
+            ));
+        }
+        state.data.extend_observations(target).map_err(data_error)?;
+        state.changed = true;
+        Ok(())
     }
 }
