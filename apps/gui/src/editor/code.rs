@@ -7,7 +7,7 @@ use super::Editor;
 impl Editor {
     pub(crate) fn show_code(&mut self, ui: &mut egui::Ui, shell: &Shell) {
         let id = self.widget_id(ui.ctx());
-        let scroll_id = ("dofile_scroll", self.active_index());
+        let scroll_id = ("dofile_scroll", self.active().id);
         let tab = self.active_mut();
         let reveal = std::mem::take(&mut tab.reveal_cursor);
         if reveal {

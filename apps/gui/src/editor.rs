@@ -18,6 +18,7 @@ use crate::shell::Shell;
 #[derive(Default)]
 pub(crate) struct Tab {
     pub(crate) text: String,
+    id: usize,
     path: Option<PathBuf>,
     saved: String,
     cursor: CCursorRange,
@@ -68,6 +69,7 @@ impl Tab {
 pub(crate) struct Editor {
     tabs: Vec<Tab>,
     active: usize,
+    next_tab_id: usize,
     pub(crate) status: String,
 }
 
@@ -76,6 +78,7 @@ impl Default for Editor {
         Self {
             tabs: vec![Tab::default()],
             active: 0,
+            next_tab_id: 1,
             status: String::new(),
         }
     }
@@ -108,9 +111,33 @@ impl Editor {
     }
 
     pub(crate) fn new_file(&mut self) {
-        self.tabs.push(Tab::default());
+        self.push_tab(Tab {
+            reveal_cursor: true,
+            ..Tab::default()
+        });
+    }
+
+    fn push_tab(&mut self, mut tab: Tab) {
+        tab.id = self.next_tab_id;
+        self.next_tab_id += 1;
+        self.tabs.push(tab);
         self.switch_to(self.tabs.len() - 1);
-        self.active_mut().jump_to(0);
+    }
+
+    pub(crate) fn close_tab(&mut self, index: usize, discard_changes: bool) -> bool {
+        if self.tabs[index].is_dirty() && !discard_changes {
+            return false;
+        }
+        self.tabs.remove(index);
+        if self.tabs.is_empty() {
+            self.new_file();
+        } else if index < self.active {
+            self.active -= 1;
+        } else if index == self.active {
+            self.switch_to(index.min(self.tabs.len() - 1));
+            self.active_mut().reveal_cursor = true;
+        }
+        true
     }
 
     pub(crate) fn pick(&mut self, shell: &mut Shell) {
@@ -138,39 +165,46 @@ impl Editor {
             return Ok(());
         }
         let text = fs::read_to_string(&path)?;
-        self.tabs.push(Tab {
+        self.push_tab(Tab {
             saved: text.clone(),
             path: Some(path),
             text,
             reveal_cursor: true,
             ..Tab::default()
         });
-        self.switch_to(self.tabs.len() - 1);
         Ok(())
     }
 
     pub(crate) fn save(&mut self, shell: &mut Shell) {
-        if let Some(path) = self.active().path.clone() {
-            self.write_file(&path, shell);
+        self.save_tab(self.active, shell);
+    }
+
+    pub(crate) fn save_tab(&mut self, index: usize, shell: &mut Shell) {
+        if let Some(path) = self.tabs[index].path.clone() {
+            self.write_file(index, &path, shell);
         } else {
-            self.save_as(shell);
+            self.save_tab_as(index, shell);
         }
     }
 
     pub(crate) fn save_as(&mut self, shell: &mut Shell) {
+        self.save_tab_as(self.active, shell);
+    }
+
+    fn save_tab_as(&mut self, index: usize, shell: &mut Shell) {
         let mut dialog = rfd::FileDialog::new()
             .add_filter("do-files", &["do"])
-            .set_file_name(self.active().file_name());
+            .set_file_name(self.tabs[index].file_name());
         if let Ok(directory) = shell.working_directory() {
             dialog = dialog.set_directory(directory);
         }
         if let Some(path) = dialog.save_file() {
-            self.write_file(&path, shell);
+            self.write_file(index, &path, shell);
         }
     }
 
-    fn write_file(&mut self, path: &Path, shell: &mut Shell) {
-        match self.save_file(path) {
+    fn write_file(&mut self, index: usize, path: &Path, shell: &mut Shell) {
+        match self.save_file(index, path) {
             Ok(()) => self.status = format!("Saved {}", path.display()),
             Err(error) => {
                 self.report_error(format!("cannot save {}: {error}", path.display()), shell);
@@ -178,7 +212,7 @@ impl Editor {
         }
     }
 
-    fn save_file(&mut self, path: &Path) -> io::Result<()> {
+    fn save_file(&mut self, index: usize, path: &Path) -> io::Result<()> {
         let path = if path.exists() {
             fs::canonicalize(path)?
         } else {
@@ -192,14 +226,14 @@ impl Editor {
         };
         if self
             .tab_for(&path)
-            .is_some_and(|index| index != self.active)
+            .is_some_and(|open_index| open_index != index)
         {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
                 "file is open in another tab",
             ));
         }
-        let tab = self.active_mut();
+        let tab = &mut self.tabs[index];
         fs::write(&path, &tab.text)?;
         tab.path = Some(path);
         tab.saved.clone_from(&tab.text);
@@ -316,7 +350,7 @@ impl Editor {
     }
 
     fn widget_id(&self, ctx: &egui::Context) -> egui::Id {
-        egui::Id::new(("dofile_code", ctx.viewport_id(), self.active))
+        egui::Id::new(("dofile_code", ctx.viewport_id(), self.active().id))
     }
 }
 
@@ -376,6 +410,84 @@ mod tests {
     }
 
     #[test]
+    fn closes_a_clean_tab() {
+        let mut editor = Editor::default();
+        editor.active_mut().text = "display 1".into();
+        editor.new_file();
+
+        assert!(editor.close_tab(1, false));
+        assert_eq!(editor.tabs().len(), 1);
+        assert_eq!(editor.active().text, "display 1");
+    }
+
+    #[test]
+    fn closing_the_active_tab_selects_the_right_then_left_neighbour() {
+        let mut editor = Editor::default();
+        editor.new_file();
+        editor.new_file();
+        editor.active_mut().text = "display 3".into();
+        editor.switch_to(1);
+
+        assert!(editor.close_tab(1, false));
+        assert_eq!(editor.active_index(), 1);
+        assert_eq!(editor.active().text, "display 3");
+        assert!(editor.close_tab(1, true));
+        assert_eq!(editor.active_index(), 0);
+    }
+
+    #[test]
+    fn closing_non_active_tabs_preserves_the_active_tab_and_its_widget_state() {
+        let mut editor = Editor::default();
+        editor.new_file();
+        editor.active_mut().text = "display 2".into();
+        editor.new_file();
+        editor.switch_to(1);
+        let ctx = egui::Context::default();
+        let active_id = editor.widget_id(&ctx);
+
+        assert!(editor.close_tab(2, false));
+        assert_eq!(editor.active_index(), 1);
+        assert!(editor.close_tab(0, false));
+        assert_eq!(editor.active_index(), 0);
+        assert_eq!(editor.active().text, "display 2");
+        assert_eq!(editor.widget_id(&ctx), active_id);
+    }
+
+    #[test]
+    fn closing_the_last_tab_leaves_a_fresh_untitled_tab() {
+        let mut editor = Editor::default();
+        editor.active_mut().path = Some("old.do".into());
+        editor.active_mut().text = "display 1".into();
+        editor.active_mut().saved = "display 1".into();
+        let old_id = editor.active().id;
+
+        assert!(editor.close_tab(0, false));
+        assert_eq!(editor.tabs().len(), 1);
+        assert_eq!(editor.active_index(), 0);
+        assert!(editor.active_path().is_none());
+        assert!(editor.active().text.is_empty());
+        assert!(!editor.active().is_dirty());
+        assert_ne!(editor.active().id, old_id);
+    }
+
+    #[test]
+    fn closing_a_dirty_tab_requires_confirmation() {
+        let mut editor = Editor::default();
+        editor.active_mut().text = "display 1".into();
+        editor.new_file();
+
+        assert!(!editor.close_tab(0, false));
+        assert_eq!(editor.tabs().len(), 2);
+        assert_eq!(editor.active_index(), 1);
+        assert_eq!(editor.tabs()[0].text, "display 1");
+
+        assert!(editor.close_tab(0, true));
+        assert_eq!(editor.tabs().len(), 1);
+        assert_eq!(editor.active_index(), 0);
+        assert!(editor.active().text.is_empty());
+    }
+
+    #[test]
     fn open_failure_is_echoed_to_results() {
         let mut shell = Shell::default();
         let mut editor = Editor::default();
@@ -413,7 +525,7 @@ mod tests {
 
         editor.new_file();
         assert!(!editor.active().is_dirty());
-        assert!(editor.save_file(&path).is_err());
+        assert!(editor.save_file(editor.active_index(), &path).is_err());
         editor.active_mut().text = "display 3".into();
         assert!(editor.active().is_dirty());
         editor.open_file(&path).unwrap();
@@ -421,7 +533,7 @@ mod tests {
         assert_eq!(editor.active().text, "display 2");
         assert_eq!(editor.tabs().len(), 3);
 
-        editor.save_file(&path).unwrap();
+        editor.save_file(first, &path).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "display 2");
         assert!(!editor.active().is_dirty());
         editor.active_mut().text = "display 1".into();
