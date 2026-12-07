@@ -8,11 +8,50 @@ pub struct VariableRow {
     pub label: String,
 }
 
+pub struct HistoryEntry {
+    pub command: String,
+    pub time: String,
+    pub rc: i32,
+}
+
+pub fn clock_text(unix_seconds: u64) -> String {
+    let day = unix_seconds % 86_400;
+    format!("{:02}:{:02}:{:02}", day / 3600, day % 3600 / 60, day % 60)
+}
+
+fn now_text() -> String {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    clock_text(seconds)
+}
+
+pub fn window_title(dataset: Option<&str>) -> String {
+    format!("OpenStata - [{}]", dataset.unwrap_or("untitled"))
+}
+
+pub fn dataset_name_after(line: &str) -> Option<Option<String>> {
+    let mut words = line.split_whitespace();
+    match words.next()? {
+        "clear" => Some(None),
+        "use" => {
+            let path = words.next()?.trim_end_matches(',').trim_matches('"');
+            if path.is_empty() || words.any(|w| w == "using") {
+                return None;
+            }
+            let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+            Some(Some(name.to_string()))
+        }
+        _ => None,
+    }
+}
+
 #[derive(Default)]
 pub struct Shell {
     frontend: Frontend,
     pub results: String,
-    pub history: Vec<String>,
+    pub history: Vec<HistoryEntry>,
+    pub dataset_name: Option<String>,
     session: Session,
 }
 
@@ -22,7 +61,6 @@ impl Shell {
         if line.is_empty() {
             return;
         }
-        self.history.push(line.to_string());
         self.results.push_str(&format!(". {line}\n"));
         let before = self.frontend.state.output.len();
         let result =
@@ -30,11 +68,25 @@ impl Shell {
                 .registry
                 .execute(line, &mut self.frontend.state, Context::default());
         self.results.push_str(&self.frontend.state.output[before..]);
-        if let Err(error) = result {
-            self.results
-                .push_str(&format!("{}\nr({});\n", error.message, error.rc));
+        let mut rc = 0;
+        match result {
+            Ok(_) => {
+                if let Some(name) = dataset_name_after(line) {
+                    self.dataset_name = name;
+                }
+            }
+            Err(error) => {
+                rc = error.rc;
+                self.results
+                    .push_str(&format!("{}\nr({});\n", error.message, error.rc));
+            }
         }
         self.results.push('\n');
+        self.history.push(HistoryEntry {
+            command: line.to_string(),
+            time: now_text(),
+            rc,
+        });
     }
 
     pub fn data(&self) -> &opendo_data::Dataset {
@@ -127,6 +179,39 @@ mod tests {
             .replace(&csv.display().to_string(), "{CSV}");
         let expected = std::fs::read_to_string(dir.join("expected.txt")).unwrap();
         assert_eq!(output, expected);
+    }
+
+    #[test]
+    fn history_records_rc_and_time() {
+        let mut shell = Shell::default();
+        shell.run("clear");
+        shell.run("frobnicate");
+        assert_eq!(shell.history[0].rc, 0);
+        assert_eq!(shell.history[1].rc, 199);
+        assert_eq!(shell.history[1].command, "frobnicate");
+        assert_eq!(shell.history[1].time.len(), 8);
+    }
+
+    #[test]
+    fn clock_text_formats_utc_time_of_day() {
+        assert_eq!(clock_text(0), "00:00:00");
+        assert_eq!(clock_text(86_400 + 3_661), "01:01:01");
+    }
+
+    #[test]
+    fn window_title_names_dataset_or_untitled() {
+        assert_eq!(window_title(None), "OpenStata - [untitled]");
+        assert_eq!(window_title(Some("auto.dta")), "OpenStata - [auto.dta]");
+    }
+
+    #[test]
+    fn dataset_name_follows_use_and_clear() {
+        assert_eq!(
+            dataset_name_after("use \"/tmp/dir/auto.dta\", clear"),
+            Some(Some("auto.dta".to_string()))
+        );
+        assert_eq!(dataset_name_after("clear all"), Some(None));
+        assert_eq!(dataset_name_after("summarize x"), None);
     }
 
     #[test]

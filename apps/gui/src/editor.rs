@@ -124,13 +124,17 @@ impl Editor {
             shell.run_do("selection", &code);
         }
         if run_file {
-            let name = if self.path.is_empty() {
-                "editor"
-            } else {
-                &self.path
-            };
-            shell.run_do(name, &self.text);
+            self.run_file(shell);
         }
+    }
+
+    pub fn run_file(&self, shell: &mut Shell) {
+        let name = if self.path.is_empty() {
+            "editor"
+        } else {
+            &self.path
+        };
+        shell.run_do(name, &self.text);
     }
 }
 

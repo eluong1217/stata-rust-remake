@@ -4,7 +4,7 @@ Part of the opendo workspace. See the root README.
 
 ## App shell
 
-egui window with a command box, results pane, review (history) pane and variables pane. Commands go through the `opendo-commands` registry only; `shell.rs` holds the testable logic.
+egui window in a dark theme (constants in `theme.rs`) with menu bar, toolbar, history, colored results, command box, variables and properties panels. Commands go through the `opendo-commands` registry only; `shell.rs` holds the testable logic.
 
 ## Data browser
 
