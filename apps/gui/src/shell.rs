@@ -14,16 +14,8 @@ pub struct HistoryEntry {
     pub rc: i32,
 }
 
-pub fn clock_text(unix_seconds: u64) -> String {
-    let day = unix_seconds % 86_400;
-    format!("{:02}:{:02}:{:02}", day / 3600, day % 3600 / 60, day % 60)
-}
-
 fn now_text() -> String {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    clock_text(seconds)
+    chrono::Local::now().format("%H:%M:%S").to_string()
 }
 
 pub fn window_title(dataset: Option<&str>) -> String {
@@ -190,12 +182,6 @@ mod tests {
         assert_eq!(shell.history[1].rc, 199);
         assert_eq!(shell.history[1].command, "frobnicate");
         assert_eq!(shell.history[1].time.len(), 8);
-    }
-
-    #[test]
-    fn clock_text_formats_utc_time_of_day() {
-        assert_eq!(clock_text(0), "00:00:00");
-        assert_eq!(clock_text(86_400 + 3_661), "01:01:01");
     }
 
     #[test]

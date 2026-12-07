@@ -15,3 +15,4 @@ opendo-output = { path = "../../crates/output" }
 arrow-array = "60.2.0"
 eframe = "0.31"
 rfd = "0.18.0"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }

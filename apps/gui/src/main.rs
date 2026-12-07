@@ -151,32 +151,32 @@ impl App {
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            if tool_button(ui, "\u{1F5CB}", "New").clicked() {
+            if tool_button(ui, "New").clicked() {
                 self.new_file();
             }
-            if tool_button(ui, "\u{1F4C2}", "Open").clicked() {
+            if tool_button(ui, "Open").clicked() {
                 self.open_file();
             }
             ui.separator();
-            if tool_button(ui, "\u{25A6}", "Data Editor").clicked() {
+            if tool_button(ui, "Data Editor").clicked() {
                 self.visible.browser = !self.visible.browser;
             }
-            if tool_button(ui, "\u{25A3}", "Viewer").clicked() {
+            if tool_button(ui, "Viewer").clicked() {
                 self.visible.browser = !self.visible.browser;
             }
-            if tool_button(ui, "\u{1F4DD}", "Do-File Editor").clicked() {
+            if tool_button(ui, "Do-File Editor").clicked() {
                 self.visible.editor = !self.visible.editor;
             }
-            if tool_button(ui, "\u{25B6}", "Run").clicked() {
+            if tool_button(ui, "Run").clicked() {
                 self.run_current();
             }
-            if tool_button(ui, "\u{2699}", "Settings").clicked() {
+            if tool_button(ui, "Settings").clicked() {
                 self.show_settings = true;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut self.search)
-                        .desired_width(240.0)
+                        .desired_width(theme::SEARCH_WIDTH)
                         .hint_text("Search/command"),
                 );
                 if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -207,6 +207,7 @@ impl App {
         if self.visible.history {
             egui::SidePanel::left("history")
                 .default_width(theme::HISTORY_WIDTH)
+                .width_range(theme::SIDE_PANEL_WIDTHS)
                 .frame(theme::panel_frame())
                 .show(ctx, |ui| {
                     let rerun = panels::history(
@@ -223,6 +224,7 @@ impl App {
         if self.visible.variables {
             egui::SidePanel::right("variables")
                 .default_width(theme::VARIABLES_WIDTH)
+                .width_range(theme::SIDE_PANEL_WIDTHS)
                 .frame(theme::panel_frame())
                 .show(ctx, |ui| {
                     let rows = self.shell.variables();
@@ -247,6 +249,7 @@ impl App {
             egui::TopBottomPanel::bottom("browser")
                 .resizable(true)
                 .default_height(theme::BROWSER_HEIGHT)
+                .height_range(theme::MIN_PANEL_HEIGHT..=f32::INFINITY)
                 .frame(theme::panel_frame())
                 .show(ctx, |ui| {
                     theme::panel_title(ui, "Data browser");
@@ -256,8 +259,8 @@ impl App {
     }
 }
 
-fn tool_button(ui: &mut egui::Ui, glyph: &str, label: &str) -> egui::Response {
-    ui.add(egui::Button::new(format!("{glyph}\n{label}")).frame(false))
+fn tool_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    ui.add(egui::Button::new(label).frame(false))
 }
 
 impl eframe::App for App {
@@ -279,6 +282,7 @@ impl eframe::App for App {
             egui::TopBottomPanel::top("editor")
                 .resizable(true)
                 .default_height(theme::EDITOR_HEIGHT)
+                .height_range(theme::MIN_PANEL_HEIGHT..=f32::INFINITY)
                 .frame(theme::panel_frame())
                 .show(ctx, |ui| self.editor.show(ui, &mut self.shell));
         }

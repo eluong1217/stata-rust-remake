@@ -5,8 +5,8 @@ use crate::shell::{HistoryEntry, VariableRow};
 use crate::theme;
 
 const RUN_BUTTON_WIDTH: f32 = 70.0;
-const CHECK: &str = "\u{2714}";
-const CROSS: &str = "\u{2716}";
+const CHECK: &str = "OK";
+const CROSS: &str = "Error";
 
 pub fn history_job(entry: &HistoryEntry) -> LayoutJob {
     let mut job = LayoutJob::default();
@@ -182,7 +182,7 @@ mod tests {
     #[test]
     fn history_job_shows_status_time_and_command() {
         let ok = history_job(&entry(0));
-        assert_eq!(ok.text, "\u{2714} 10:00:00\ncount");
+        assert_eq!(ok.text, "OK 10:00:00\ncount");
         let failed = history_job(&entry(111));
         assert!(failed.text.starts_with(CROSS));
         assert_eq!(failed.sections[0].format.color, theme::ERROR);
