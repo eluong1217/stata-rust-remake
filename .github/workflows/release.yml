@@ -30,10 +30,14 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p opendo-cli --target ${{ matrix.target }}
-      - name: Rename binary
+      - run: cargo build --release -p opendo-cli -p opendo-gui --target ${{ matrix.target }}
+      - name: Rename binaries
         shell: bash
-        run: cp target/${{ matrix.target }}/release/opendo${{ matrix.ext }} opendo-${{ github.ref_name }}-${{ matrix.target }}${{ matrix.ext }}
+        run: |
+          cp target/${{ matrix.target }}/release/opendo${{ matrix.ext }} opendo-${{ github.ref_name }}-${{ matrix.target }}${{ matrix.ext }}
+          cp target/${{ matrix.target }}/release/opendo-gui${{ matrix.ext }} opendo-gui-${{ github.ref_name }}-${{ matrix.target }}${{ matrix.ext }}
       - uses: softprops/action-gh-release@v2
         with:
-          files: opendo-${{ github.ref_name }}-${{ matrix.target }}${{ matrix.ext }}
+          files: |
+            opendo-${{ github.ref_name }}-${{ matrix.target }}${{ matrix.ext }}
+            opendo-gui-${{ github.ref_name }}-${{ matrix.target }}${{ matrix.ext }}
