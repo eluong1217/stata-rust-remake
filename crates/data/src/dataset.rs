@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use arrow_array::{new_null_array, Array, ArrayRef, LargeStringArray, StringArray, UInt64Array};
+use arrow_select::concat::concat;
 use arrow_select::take::take;
 
 use crate::error::DataError;
@@ -117,6 +118,30 @@ impl Dataset {
     ) -> Result<(), DataError> {
         let data = missing_column(storage_type, self.n_obs);
         self.add_variable(name, storage_type, data)
+    }
+
+    pub fn extend_observations(&mut self, n_obs: usize) -> Result<(), DataError> {
+        if n_obs < self.n_obs {
+            return Err(DataError::Internal(format!(
+                "cannot reduce observations from {} to {n_obs}",
+                self.n_obs
+            )));
+        }
+        let extra = n_obs - self.n_obs;
+        let columns = self
+            .variables
+            .iter()
+            .zip(&self.columns)
+            .map(|(variable, column)| {
+                let tail = missing_column(variable.storage_type(), extra);
+                concat(&[column.as_ref(), tail.as_ref()])
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| DataError::Internal(error.to_string()))?;
+        self.columns = columns;
+        self.n_obs = n_obs;
+        self.sorted_by.clear();
+        Ok(())
     }
 
     pub fn drop_variable(&mut self, name: &str) -> Result<Variable, DataError> {
@@ -469,6 +494,20 @@ mod tests {
         assert_eq!(ds.n_obs(), 4);
         ds.add_missing_variable("x", StorageType::Float).unwrap();
         assert_eq!(ds.column("x").unwrap().len(), 4);
+    }
+
+    #[test]
+    fn extend_observations_pads_with_missing() {
+        let mut ds = sample();
+        ds.extend_observations(5).unwrap();
+        assert_eq!(ds.n_obs(), 5);
+        let id = ds.column("id").unwrap();
+        assert_eq!(id.len(), 5);
+        assert_eq!(id.null_count(), 2);
+        let name = ds.column("name").unwrap();
+        let name = name.as_any().downcast_ref::<StringArray>().unwrap();
+        assert_eq!(name.value(4), "");
+        assert!(ds.extend_observations(2).is_err());
     }
 
     #[test]
