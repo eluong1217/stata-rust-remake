@@ -48,8 +48,6 @@ The built-in MCP server lets agents run do-files and inspect or export datasets 
 
 **Agents & MCP**
 
-<p align="center"><img src="docs/readme/features/agents.png" width="100%" alt="An agent running do-files through the opendo MCP server"></p>
-
 - **Built-in MCP server:** Start `opendo mcp` over standard input and output. It exposes `run_do`, `describe`, `list`, and `export`.
 - **Persistent session:** Run a do-file from a path or pass inline source to `run_do`. The tool returns printed output and keeps the session between calls.
 
@@ -57,15 +55,11 @@ Structured JSON results and session snapshots are planned in T163 and T164. See 
 
 **Data in and out**
 
-<p align="center"><img src="docs/readme/features/formats.png" width="100%" alt="Data moving between opendo and supported file formats"></p>
-
 - **Stata datasets:** Read `.dta` releases 113, 114, 115, and 117–119. The Rust library writes releases 117–119, and the do-file `save` command writes release 117.
 - **Delimited, Excel, and fixed-width text:** Use `import delimited`, `export delimited`, `import excel`, and `infix` with inline column specifications.
 - **CSV and Parquet export:** Convert a `.dta` file with the `opendo export` CLI command.
 
 **Commands & estimation**
-
-<p align="center"><img src="docs/readme/features/speed.png" width="100%" alt="Illustration of quick startup and data processing"></p>
 
 - **Data management:** Generate, replace, and recode values, sort observations, merge and append datasets, reshape between wide and long layouts, and work with labels and formats.
 - **Grouped and descriptive statistics:** Compute grouped values with `egen`, aggregate with `collapse` and supported weights, and inspect distributions with `summarize, detail`, `tabulate`, and `tabstat`.
@@ -75,15 +69,11 @@ Structured JSON results and session snapshots are planned in T163 and T164. See 
 
 **Desktop app**
 
-<p align="center"><img src="docs/readme/features/gui.png" width="100%" alt="Illustration of the opendo desktop workspace and editors"></p>
-
 - **Interactive workspace:** Run commands in an egui desktop app with Results, History, and Variables panes.
 - **Do-file Editor:** Open scripts in tabs and run the whole file or the selected lines.
 - **Data Editor:** Browse, filter, and edit the current dataset in a grid.
 
 **Compatibility & clean-room**
-
-<p align="center"><img src="docs/readme/features/compat.png" width="100%" alt="opendo comparing results against a corpus of Stata outputs"></p>
 
 - **Compatibility tests:** CI replays corpus cases against recorded Stata 13.1 output and checks the corpus manifest.
 - **Clean-room implementation:** Work from public format specifications, public behavior documentation, and output observed by running real Stata.
