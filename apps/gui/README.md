@@ -4,16 +4,16 @@ Part of the opendo workspace. See the root README.
 
 ## App shell
 
-egui window in a dark theme (constants in `theme.rs`) with menu bar, toolbar, history, colored results, command box, variables and properties panels. Commands go through the `opendo-commands` registry only; `shell.rs` holds the testable logic.
+The main window contains the menu, toolbar, History, Results, Command, Variables and Properties. Open the Do-file Editor and Data Editor from the toolbar or Window menu. They render in native egui viewports and share the main window's shell and dataset. Closing an editor preserves its state. Closing the main window exits the app.
 
-## Data browser
+## Data Editor
 
-`browser.rs` renders the dataset in a bottom panel. Only visible rows are formatted (`ScrollArea::show_rows`), so cost does not grow with row count. Numeric cells use the variable display format, missing values show as `.`/`.a`-`.z`, and the "Value labels" toggle swaps coded values for their labels. Strings show as stored.
+The Data Editor opens in Browse mode. Its grid formats visible rows on demand, uses variable display formats for numbers and shows Stata missing values. The Value labels toggle switches between stored codes and available labels.
 
 ## Portable mode
 
 If `portable.txt` sits beside the executable, settings live in a `data` folder next to it. Otherwise they go in `~/.opendo`.
 
-## Do-file editor
+## Do-file Editor
 
-Toggle the editor above the results pane. Syntax highlighting (`highlight.rs`), Open/Save by path, Run selection (selected text, or the current line when nothing is selected) and Run file (whole buffer). Both go through `opendo_lang::run_source` with a `Host` over the same command registry (`host.rs`), sharing macros and return code across runs. Errors print as `file, line N` plus `r(rc);`.
+Open or save a syntax-highlighted do-file. Run All executes the entire buffer. Run Selection executes selected text or the current line. Both use the same command registry and session, and command output and history appear in the main window. Runtime errors include the file, line and return code.

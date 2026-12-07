@@ -1,13 +1,14 @@
 use eframe::egui::{self, text::LayoutJob, Color32, FontId, TextFormat};
 
 use crate::highlight::{highlight, Kind};
-use crate::shell::Shell;
+use crate::{shell::Shell, theme};
 
 #[derive(Default)]
 pub struct Editor {
     pub text: String,
     pub path: String,
     pub status: String,
+    cursor: Option<(usize, usize)>,
 }
 
 pub fn selected_or_current_line(text: &str, range: Option<(usize, usize)>) -> String {
@@ -30,12 +31,12 @@ pub fn selected_or_current_line(text: &str, range: Option<(usize, usize)>) -> St
 
 fn color(kind: Kind) -> Color32 {
     match kind {
-        Kind::Plain => Color32::LIGHT_GRAY,
-        Kind::Command => Color32::from_rgb(86, 156, 214),
-        Kind::Comment => Color32::from_rgb(106, 153, 85),
-        Kind::Text => Color32::from_rgb(206, 145, 120),
-        Kind::Macro => Color32::from_rgb(220, 220, 170),
-        Kind::Number => Color32::from_rgb(181, 206, 168),
+        Kind::Plain => theme::TEXT,
+        Kind::Command => theme::COMMAND,
+        Kind::Comment => theme::COMMENT,
+        Kind::Text => theme::STRING,
+        Kind::Macro => theme::MACRO,
+        Kind::Number => theme::TABLE_NUMBER,
     }
 }
 
@@ -55,83 +56,92 @@ fn layout_job(text: &str, shell: &Shell) -> LayoutJob {
 }
 
 impl Editor {
+    pub fn new_file(&mut self) {
+        *self = Self::default();
+    }
+
     pub fn pick(&mut self, shell: &mut Shell) {
         let picked = rfd::FileDialog::new()
             .add_filter("do-files", &["do", "ado"])
             .add_filter("all files", &["*"])
             .pick_file();
         if let Some(path) = picked {
-            self.path = path.display().to_string();
-            self.open(shell);
+            self.open(path.display().to_string(), shell);
         }
     }
 
-    pub fn open(&mut self, shell: &mut Shell) {
-        self.path = self.path.trim().trim_matches('"').to_string();
-        match std::fs::read_to_string(&self.path) {
+    fn open(&mut self, path: String, shell: &mut Shell) {
+        match std::fs::read_to_string(&path) {
             Ok(text) => {
+                self.status = format!("opened {path}");
+                self.path = path;
                 self.text = text;
-                self.status = format!("opened {}", self.path);
+                self.cursor = None;
             }
             Err(error) => {
-                self.status = format!("cannot open {}: {error}", self.path);
+                self.status = format!("cannot open {path}: {error}");
                 shell.report_error(&self.status);
             }
         }
     }
 
     pub fn save(&mut self, shell: &mut Shell) {
-        if self.path.trim().is_empty() {
-            match rfd::FileDialog::new()
-                .add_filter("do-files", &["do"])
-                .save_file()
-            {
-                Some(path) => self.path = path.display().to_string(),
-                None => return,
-            }
+        if self.path.is_empty() {
+            self.save_as(shell);
+        } else {
+            self.write_file(self.path.clone(), shell);
         }
-        match std::fs::write(&self.path, &self.text) {
-            Ok(()) => self.status = format!("saved {}", self.path),
+    }
+
+    pub fn save_as(&mut self, shell: &mut Shell) {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("do-files", &["do"])
+            .set_file_name(self.file_name())
+            .save_file()
+        {
+            self.write_file(path.display().to_string(), shell);
+        }
+    }
+
+    fn write_file(&mut self, path: String, shell: &mut Shell) {
+        match std::fs::write(&path, &self.text) {
+            Ok(()) => {
+                self.status = format!("saved {path}");
+                self.path = path;
+            }
             Err(error) => {
-                self.status = format!("cannot save {}: {error}", self.path);
+                self.status = format!("cannot save {path}: {error}");
                 shell.report_error(&self.status);
             }
         }
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, shell: &mut Shell) {
-        let mut run_selection = false;
-        let mut run_file = false;
-        ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.path).hint_text("path.do"));
-            if ui.button("Open...").clicked() {
-                self.pick(shell);
-            }
-            if ui.button("Save").clicked() {
-                self.save(shell);
-            }
-            run_selection = ui.button("Run selection").clicked();
-            run_file = ui.button("Run file").clicked();
-            ui.label(&self.status);
-        });
+    pub fn show_code(&mut self, ui: &mut egui::Ui, shell: &Shell) {
         let mut layouter = |ui: &egui::Ui, text: &str, _wrap: f32| {
             ui.fonts(|fonts| fonts.layout_job(layout_job(text, shell)))
         };
         let output = egui::TextEdit::multiline(&mut self.text)
             .code_editor()
+            .desired_rows(1)
+            .min_size(ui.available_size())
             .desired_width(f32::INFINITY)
             .layouter(&mut layouter)
             .show(ui);
-        let range = output
-            .cursor_range
-            .map(|r| (r.primary.ccursor.index, r.secondary.ccursor.index));
-        if run_selection {
-            let code = selected_or_current_line(&self.text, range);
-            shell.run_do("selection", &code);
+        if let Some(range) = output.cursor_range {
+            self.cursor = Some((range.primary.ccursor.index, range.secondary.ccursor.index));
         }
-        if run_file {
-            self.run_file(shell);
-        }
+    }
+
+    pub fn run_selection(&self, shell: &mut Shell) {
+        let code = selected_or_current_line(&self.text, self.cursor);
+        shell.run_do("selection", &code);
+    }
+
+    pub fn file_name(&self) -> &str {
+        std::path::Path::new(&self.path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("Untitled.do")
     }
 
     pub fn run_file(&self, shell: &mut Shell) {
@@ -151,13 +161,27 @@ mod tests {
     #[test]
     fn open_failure_is_echoed_to_results() {
         let mut shell = Shell::default();
-        let mut editor = Editor {
-            path: "/no/such/file.do".into(),
-            ..Editor::default()
-        };
-        editor.open(&mut shell);
+        let mut editor = Editor::default();
+        editor.open("/no/such/file.do".into(), &mut shell);
         assert!(shell.results.contains("cannot open /no/such/file.do"));
         assert_eq!(shell.last_error, Some(editor.status));
+    }
+
+    #[test]
+    fn run_selection_records_only_the_selected_command() {
+        let mut shell = Shell::default();
+        let editor = Editor {
+            text: "display 1\ndisplay 2\ndisplay 3".into(),
+            cursor: Some((10, 19)),
+            ..Editor::default()
+        };
+
+        editor.run_selection(&mut shell);
+
+        assert_eq!(shell.history.len(), 1);
+        assert_eq!(shell.history[0].command, "display 2");
+        assert_eq!(shell.history[0].rc, 0);
+        assert!(shell.results.contains(". display 2\n2\n"));
     }
 
     #[test]

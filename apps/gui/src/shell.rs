@@ -1,4 +1,7 @@
-use opendo_lang::{is_file_command, run_command, run_source, CommandError, Session};
+use opendo_lang::{
+    is_file_command, run_command, run_source, CommandError, Context, Host, MacroStore, Session,
+    StataError,
+};
 use opendo_output::LoggedFrontend;
 
 pub struct VariableRow {
@@ -15,6 +18,17 @@ pub struct HistoryEntry {
     pub message: String,
 }
 
+impl HistoryEntry {
+    fn new(command: &str, rc: i32, message: String) -> Self {
+        Self {
+            command: command.to_string(),
+            time: now_text(),
+            rc,
+            message,
+        }
+    }
+}
+
 fn now_text() -> String {
     chrono::Local::now().format("%H:%M:%S").to_string()
 }
@@ -23,28 +37,11 @@ pub fn window_title(dataset: Option<&str>) -> String {
     format!("OpenStata - [{}]", dataset.unwrap_or("untitled"))
 }
 
-pub fn dataset_name_after(line: &str) -> Option<Option<String>> {
-    let mut words = line.split_whitespace();
-    match words.next()? {
-        "clear" => Some(None),
-        "use" => {
-            let path = words.next()?.trim_end_matches(',').trim_matches('"');
-            if path.is_empty() || words.any(|w| w == "using") {
-                return None;
-            }
-            let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-            Some(Some(name.to_string()))
-        }
-        _ => None,
-    }
-}
-
 #[derive(Default)]
 pub struct Shell {
     frontend: LoggedFrontend,
     pub results: String,
     pub history: Vec<HistoryEntry>,
-    pub dataset_name: Option<String>,
     pub last_error: Option<String>,
     session: Session,
 }
@@ -66,35 +63,32 @@ impl Shell {
         let mut rc = 0;
         let mut message = String::new();
         self.last_error = None;
-        match result {
-            Ok(_) => {
-                if let Some(name) = dataset_name_after(line) {
-                    self.dataset_name = name;
+        if let Err(error) = result {
+            rc = error.rc();
+            message = error.to_string();
+            match &error {
+                CommandError::Command(error) => {
+                    self.last_error = Some(format!("{} r({})", error.message, error.rc));
+                    self.results
+                        .push_str(&format!("{}\nr({});\n", error.message, error.rc));
                 }
-            }
-            Err(error) => {
-                rc = error.rc();
-                message = error.to_string();
-                match &error {
-                    CommandError::Command(error) => {
-                        self.last_error = Some(format!("{} r({})", error.message, error.rc));
-                        self.results
-                            .push_str(&format!("{}\nr({});\n", error.message, error.rc));
-                    }
-                    CommandError::Located(error) => {
-                        self.last_error = Some(error.to_string());
-                        self.results.push_str(&format!("{error}\n"));
-                    }
+                CommandError::Located(error) => {
+                    self.last_error = Some(error.to_string());
+                    self.results.push_str(&format!("{error}\n"));
                 }
             }
         }
         self.results.push('\n');
-        self.history.push(HistoryEntry {
-            command: line.to_string(),
-            time: now_text(),
-            rc,
-            message,
-        });
+        self.history.push(HistoryEntry::new(line, rc, message));
+    }
+
+    pub fn dataset_name(&self) -> Option<&str> {
+        self.frontend
+            .state
+            .source
+            .as_deref()?
+            .rsplit(['/', '\\'])
+            .next()
     }
 
     pub fn data(&self) -> &opendo_data::Dataset {
@@ -107,7 +101,11 @@ impl Shell {
 
     pub fn run_do(&mut self, file: &str, source: &str) {
         let before = self.frontend.state.output.len();
-        let result = run_source(&mut self.session, file, source, &mut self.frontend);
+        let mut host = HistoryHost {
+            frontend: &mut self.frontend,
+            history: &mut self.history,
+        };
+        let result = run_source(&mut self.session, file, source, &mut host);
         self.results.push_str(&self.frontend.state.output[before..]);
         self.last_error = None;
         if let Err(error) = result {
@@ -135,6 +133,52 @@ impl Shell {
                 label: v.label().to_string(),
             })
             .collect()
+    }
+}
+
+struct HistoryHost<'a> {
+    frontend: &'a mut LoggedFrontend,
+    history: &'a mut Vec<HistoryEntry>,
+}
+
+impl Host for HistoryHost<'_> {
+    fn execute(
+        &mut self,
+        command: &str,
+        macros: &mut MacroStore,
+        context: Context,
+    ) -> Result<(), StataError> {
+        let result = self.frontend.execute(command, macros, context);
+        let (rc, message) = match &result {
+            Ok(()) => (0, String::new()),
+            Err(error) => (error.rc, error.message.clone()),
+        };
+        self.history.push(HistoryEntry::new(command, rc, message));
+        result
+    }
+
+    fn condition(&mut self, expression: &str, context: Context) -> Result<bool, StataError> {
+        self.frontend.condition(expression, context)
+    }
+
+    fn expand_varlist(&mut self, varlist: &str) -> Result<Vec<String>, StataError> {
+        self.frontend.expand_varlist(varlist)
+    }
+
+    fn return_from_rclass(&mut self) {
+        self.frontend.return_from_rclass();
+    }
+
+    fn enter_do_file(&mut self) {
+        self.frontend.enter_do_file();
+    }
+
+    fn leave_do_file(&mut self) {
+        self.frontend.leave_do_file();
+    }
+
+    fn read_file(&mut self, path: &str) -> Result<String, StataError> {
+        self.frontend.read_file(path)
     }
 }
 
@@ -194,6 +238,10 @@ mod tests {
             .replace(&csv.display().to_string(), "{CSV}");
         let expected = std::fs::read_to_string(dir.join("expected.txt")).unwrap();
         assert_eq!(output, expected);
+        assert_eq!(shell.dataset_name(), Some("opendo_run_basic_gui.dta"));
+
+        shell.run("clear all");
+        assert_eq!(shell.dataset_name(), None);
     }
 
     #[test]
@@ -272,16 +320,6 @@ mod tests {
     fn window_title_names_dataset_or_untitled() {
         assert_eq!(window_title(None), "OpenStata - [untitled]");
         assert_eq!(window_title(Some("auto.dta")), "OpenStata - [auto.dta]");
-    }
-
-    #[test]
-    fn dataset_name_follows_use_and_clear() {
-        assert_eq!(
-            dataset_name_after("use \"/tmp/dir/auto.dta\", clear"),
-            Some(Some("auto.dta".to_string()))
-        );
-        assert_eq!(dataset_name_after("clear all"), Some(None));
-        assert_eq!(dataset_name_after("summarize x"), None);
     }
 
     #[test]

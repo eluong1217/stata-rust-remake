@@ -1,31 +1,66 @@
 use arrow_array::{Array, LargeStringArray, StringArray};
-use eframe::egui;
+use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke};
 use opendo_data::{Dataset, NumericColumn};
 use opendo_output::{default_number, format_number};
 
-const ROW_HEIGHT: f32 = 18.0;
-const COLUMN_WIDTH: f32 = 110.0;
+use crate::theme;
 
-pub fn cell_text(data: &Dataset, column: usize, row: usize, show_labels: bool) -> String {
+const ROW_HEIGHT: f32 = 25.0;
+const GUTTER_WIDTH: f32 = 48.0;
+const COLUMN_WIDTH: f32 = 108.0;
+
+#[derive(Default)]
+enum CellKind {
+    #[default]
+    String,
+    Label,
+    Number,
+    Missing,
+}
+
+#[derive(Default)]
+struct Cell {
+    text: String,
+    kind: CellKind,
+}
+
+fn cell(data: &Dataset, column: usize, row: usize, show_labels: bool) -> Cell {
     let Some(variable) = data.variables().get(column) else {
-        return String::new();
+        return Cell::default();
     };
     let Ok(array) = data.column(variable.name()) else {
-        return String::new();
+        return Cell::default();
     };
-    if let Some(numbers) = NumericColumn::new(array.as_ref()) {
-        if row >= numbers.len() {
-            return String::new();
-        }
-        let value = numbers.value(row);
-        if show_labels {
-            if let Some(label) = value_label(data, variable.value_label(), value.as_number()) {
-                return label;
-            }
-        }
-        return format_number(variable.format(), value).unwrap_or_else(|_| default_number(value));
+    let Some(numbers) = NumericColumn::new(array.as_ref()) else {
+        return Cell {
+            text: string_cell(array.as_ref(), row),
+            kind: CellKind::String,
+        };
+    };
+    if row >= numbers.len() {
+        return Cell::default();
     }
-    string_cell(array.as_ref(), row)
+    let value = numbers.value(row);
+    if show_labels {
+        if let Some(text) = value_label(data, variable.value_label(), value.as_number()) {
+            return Cell {
+                text,
+                kind: CellKind::Label,
+            };
+        }
+    }
+    let kind = if value.as_number().is_some() {
+        CellKind::Number
+    } else {
+        CellKind::Missing
+    };
+    let text = format_number(variable.format(), value).unwrap_or_else(|_| default_number(value));
+    Cell { text, kind }
+}
+
+#[cfg(test)]
+pub fn cell_text(data: &Dataset, column: usize, row: usize, show_labels: bool) -> String {
+    cell(data, column, row, show_labels).text
 }
 
 fn string_cell(array: &dyn Array, row: usize) -> String {
@@ -54,25 +89,99 @@ fn value_label(data: &Dataset, table: Option<&str>, number: Option<f64>) -> Opti
 }
 
 pub fn show(ui: &mut egui::Ui, data: &Dataset, show_labels: bool) {
-    let columns = data.n_vars();
     egui::ScrollArea::both().auto_shrink(false).show_rows(
         ui,
         ROW_HEIGHT,
-        data.n_obs(),
+        data.n_obs().saturating_add(1),
         |ui, rows| {
             for row in rows {
                 ui.horizontal(|ui| {
-                    for column in 0..columns {
-                        let text = cell_text(data, column, row, show_labels);
-                        ui.add_sized(
-                            [COLUMN_WIDTH, ROW_HEIGHT],
-                            egui::Label::new(egui::RichText::new(text).monospace()).truncate(),
-                        );
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    if row == 0 {
+                        header(ui, data);
+                    } else {
+                        observation(ui, data, row, show_labels);
                     }
                 });
             }
         },
     );
+}
+
+fn header(ui: &mut egui::Ui, data: &Dataset) {
+    gutter(ui, "");
+    for variable in data.variables() {
+        let rect = grid_cell(ui, COLUMN_WIDTH, theme::PANEL_HEADER);
+        draw_text(
+            ui,
+            rect,
+            variable.name(),
+            FontId::proportional(13.0),
+            theme::TEXT,
+            Align2::LEFT_CENTER,
+        );
+    }
+}
+
+fn observation(ui: &mut egui::Ui, data: &Dataset, row: usize, show_labels: bool) {
+    gutter(ui, &row.to_string());
+    for column in 0..data.n_vars() {
+        let rect = grid_cell(ui, COLUMN_WIDTH, theme::INSET);
+        if ui.is_rect_visible(rect) {
+            let cell = cell(data, column, row - 1, show_labels);
+            let (text, color, align) = match cell.kind {
+                CellKind::String => (cell.text.as_str(), theme::STRING, Align2::LEFT_CENTER),
+                CellKind::Label => (cell.text.as_str(), theme::TABLE_HEADER, Align2::LEFT_CENTER),
+                CellKind::Number => (cell.text.trim(), theme::TABLE_NUMBER, Align2::RIGHT_CENTER),
+                CellKind::Missing => (cell.text.trim(), theme::ERROR, Align2::RIGHT_CENTER),
+            };
+            draw_text(ui, rect, text, FontId::monospace(13.0), color, align);
+        }
+    }
+}
+
+fn gutter(ui: &mut egui::Ui, text: &str) {
+    let rect = grid_cell(ui, GUTTER_WIDTH, theme::PANEL_HEADER);
+    draw_text(
+        ui,
+        rect,
+        text,
+        FontId::monospace(13.0),
+        theme::TEXT_DIM,
+        Align2::CENTER_CENTER,
+    );
+}
+
+fn grid_cell(ui: &mut egui::Ui, width: f32, fill: Color32) -> Rect {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        ui.painter().rect_filled(rect, 0.0, fill);
+        let border = Stroke::new(1.0_f32, theme::BORDER);
+        ui.painter()
+            .line_segment([rect.right_top(), rect.right_bottom()], border);
+        ui.painter()
+            .line_segment([rect.left_bottom(), rect.right_bottom()], border);
+    }
+    rect
+}
+
+fn draw_text(ui: &egui::Ui, rect: Rect, text: &str, font: FontId, color: Color32, align: Align2) {
+    if ui.is_rect_visible(rect) {
+        let bounds = rect.shrink2(egui::vec2(7.0, 0.0));
+        let wrap = egui::text::TextWrapping {
+            max_width: bounds.width(),
+            max_rows: 1,
+            break_anywhere: true,
+            ..Default::default()
+        };
+        let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+        job.wrap = wrap;
+        let galley = ui.fonts(|fonts| fonts.layout_job(job));
+        let pos = align
+            .anchor_size(align.pos_in_rect(&bounds), galley.size())
+            .min;
+        ui.painter_at(bounds).galley(pos, galley, color);
+    }
 }
 
 #[cfg(test)]
