@@ -1,1 +1,99 @@
-NEEDS_STATA_OUTPUT
+----------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/egen_std_pcti
+> le/expected.log
+  log type:  text
+ opened on:   7 Dec 2026, 05:45:00
+
+. clear
+
+. input byte g float x double y
+
+            g          x           y
+  1.   1   1   10
+  2.   1   2   .
+  3.   1   2   20
+  4.   2   .   30
+  5.   2   5   30
+  6.   2   6   40
+  7.   2   9   50
+  8. end
+
+. save input, replace
+file input.dta saved
+
+. 
+. use input, clear
+
+. egen z = std(x)
+(1 missing value generated)
+
+. egen z2 = std(x), mean(10) std(2)
+(1 missing value generated)
+
+. capture noisily egen zg = std(x), by(g)
+egen ... std() may not be combined with by
+
+. egen p10 = pctile(y), p(10)
+
+. egen p25 = pctile(y), p(25)
+
+. egen p90 = pctile(y), p(90)
+
+. egen med = median(x)
+
+. egen pg = pctile(y), p(25) by(g)
+
+. egen mg = median(x), by(g)
+
+. capture noisily egen bad = pctile(x), p(0)
+p(0) must be between 0 and 100
+
+. capture noisily egen bad = pctile(x), p(100)
+p(100) must be between 0 and 100
+
+. describe
+
+Contains data from input.dta
+  obs:             7                          
+ vars:            11                          7 Dec 2026 05:45
+ size:           315                          
+----------------------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+----------------------------------------------------------------------------------------------------
+g               byte    %8.0g                 
+x               float   %9.0g                 
+y               double  %10.0g                
+z               float   %9.0g                 Standardized values of (x)
+z2              float   %9.0g                 Standardized values of (x)
+p10             float   %9.0g                 
+p25             float   %9.0g                 
+p90             float   %9.0g                 
+med             float   %9.0g                 
+pg              float   %9.0g                 
+mg              float   %9.0g                 
+----------------------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. list
+
+     +---------------------------------------------------------------------+
+     | g   x    y           z         z2   p10   p25   p90   med   pg   mg |
+     |---------------------------------------------------------------------|
+  1. | 1   1   10   -1.034689   7.930622    10    20    50   3.5   10    2 |
+  2. | 1   2    .   -.7079451    8.58411    10    20    50   3.5   10    2 |
+  3. | 1   2   20   -.7079451    8.58411    10    20    50   3.5   10    2 |
+  4. | 2   .   30           .          .    10    20    50   3.5   30    6 |
+  5. | 2   5   30    .2722866   10.54457    10    20    50   3.5   30    6 |
+     |---------------------------------------------------------------------|
+  6. | 2   6   40    .5990304   11.19806    10    20    50   3.5   30    6 |
+  7. | 2   9   50    1.579262   13.15852    10    20    50   3.5   30    6 |
+     +---------------------------------------------------------------------+
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

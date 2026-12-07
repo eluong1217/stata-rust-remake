@@ -1,1 +1,14 @@
-NEEDS_STATA_OUTPUT
+----------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/logit_probit_
+> factor/expected.log
+  log type:  text
+ opened on:   7 Dec 2026, 05:45:00
+
+. clear
+
+. use input
+file input.dta not Stata format
+r(610);
+
+end of do-file
