@@ -13,6 +13,8 @@ pub fn register_files(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Dir("dir")));
     registry.register(Box::new(Dir("ls")));
     registry.register(Box::new(Type));
+    registry.register(Box::new(Version));
+    registry.register(Box::new(Help));
 }
 
 fn working_directory(state: &DataState) -> Result<PathBuf, StataError> {
@@ -31,6 +33,52 @@ fn print_directory(state: &mut DataState) -> Result<(), StataError> {
     let directory = working_directory(state)?;
     state.print(&directory.to_string_lossy());
     Ok(())
+}
+
+struct Version;
+
+impl StataCommand<DataState> for Version {
+    fn name(&self) -> &'static str {
+        "version"
+    }
+    fn min_abbrev(&self) -> usize {
+        3
+    }
+    fn syntax(&self) -> &'static str {
+        "version"
+    }
+    fn run(
+        &self,
+        _command: &Command,
+        state: &mut DataState,
+        _context: Context,
+    ) -> Result<(), StataError> {
+        state.print(&format!("OpenStata version {}", env!("CARGO_PKG_VERSION")));
+        Ok(())
+    }
+}
+
+struct Help;
+
+impl StataCommand<DataState> for Help {
+    fn name(&self) -> &'static str {
+        "help"
+    }
+    fn min_abbrev(&self) -> usize {
+        1
+    }
+    fn syntax(&self) -> &'static str {
+        "[topic]"
+    }
+    fn run(
+        &self,
+        _command: &Command,
+        state: &mut DataState,
+        _context: Context,
+    ) -> Result<(), StataError> {
+        state.print("help is not available in this version");
+        Ok(())
+    }
 }
 
 struct Pwd;

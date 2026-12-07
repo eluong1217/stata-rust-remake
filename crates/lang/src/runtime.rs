@@ -103,6 +103,53 @@ pub fn run_source<H: Host>(
     result
 }
 
+pub fn run_command<H: Host>(
+    session: &mut Session,
+    command: &str,
+    host: &mut H,
+) -> Result<(), CommandError> {
+    let mut runner = Runner {
+        host,
+        rc: session.rc,
+        quiet: false,
+        file: String::new(),
+        programs: std::mem::take(&mut session.programs),
+        ado_path: session.ado_path.clone(),
+        temp_counter: session.temp_counter,
+        frames: Vec::new(),
+    };
+    let result = runner.command(command, &mut session.macros, false);
+    session.rc = runner.rc;
+    session.programs = runner.programs;
+    session.temp_counter = runner.temp_counter;
+    match result {
+        Ok(()) | Err(Failure::Exit) => Ok(()),
+        Err(Failure::Command(error)) => Err(CommandError::Command(error)),
+        Err(Failure::Located(error)) => Err(CommandError::Located(error)),
+    }
+}
+
+pub fn is_file_command(line: &str) -> bool {
+    matches!(split_word(line).0, "do" | "run" | "include")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum CommandError {
+    #[error("{0}")]
+    Command(StataError),
+    #[error("{0}")]
+    Located(DoError),
+}
+
+impl CommandError {
+    pub fn rc(&self) -> i32 {
+        match self {
+            CommandError::Command(error) => error.rc,
+            CommandError::Located(error) => error.rc,
+        }
+    }
+}
+
 enum Failure {
     Command(StataError),
     Located(DoError),

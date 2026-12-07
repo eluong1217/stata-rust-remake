@@ -1,5 +1,5 @@
 use opendo_estimate::Frontend;
-use opendo_lang::{run_source, Context, Session};
+use opendo_lang::{is_file_command, run_command, run_source, CommandError, Context, Session};
 
 pub struct VariableRow {
     pub name: String,
@@ -57,10 +57,14 @@ impl Shell {
         }
         self.results.push_str(&format!(". {line}\n"));
         let before = self.frontend.state.output.len();
-        let result =
+        let result = if is_file_command(line) {
+            run_command(&mut self.session, line, &mut self.frontend)
+        } else {
             self.frontend
                 .registry
-                .execute(line, &mut self.frontend.state, Context::default());
+                .execute(line, &mut self.frontend.state, Context::default())
+                .map_err(CommandError::Command)
+        };
         self.results.push_str(&self.frontend.state.output[before..]);
         let mut rc = 0;
         let mut message = String::new();
@@ -72,11 +76,19 @@ impl Shell {
                 }
             }
             Err(error) => {
-                rc = error.rc;
-                message = error.message.clone();
-                self.last_error = Some(format!("{} r({})", error.message, error.rc));
-                self.results
-                    .push_str(&format!("{}\nr({});\n", error.message, error.rc));
+                rc = error.rc();
+                message = error.to_string();
+                match &error {
+                    CommandError::Command(error) => {
+                        self.last_error = Some(format!("{} r({})", error.message, error.rc));
+                        self.results
+                            .push_str(&format!("{}\nr({});\n", error.message, error.rc));
+                    }
+                    CommandError::Located(error) => {
+                        self.last_error = Some(error.to_string());
+                        self.results.push_str(&format!("{error}\n"));
+                    }
+                }
             }
         }
         self.results.push('\n');
@@ -185,6 +197,38 @@ mod tests {
             .replace(&csv.display().to_string(), "{CSV}");
         let expected = std::fs::read_to_string(dir.join("expected.txt")).unwrap();
         assert_eq!(output, expected);
+    }
+
+    #[test]
+    fn typed_do_matches_run_do_and_resolves_against_cd() {
+        let dir = std::env::temp_dir().join("opendo_typed_do");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("t.do"), "clear\nset obs 3\ncount\n").unwrap();
+        std::fs::write(dir.join("bad.do"), "clear\nfrobnicate\n").unwrap();
+        let mut shell = Shell::default();
+        shell.run(&format!("cd \"{}\"", dir.display()));
+        shell.run("do t");
+        shell.run("run t.do");
+        shell.run("include t.do");
+        shell.run("do bad");
+        shell.run("do missing");
+        let mut direct = Shell::default();
+        direct.run_do("t.do", "clear\nset obs 3\ncount\n");
+        assert!(shell.results.contains(&direct.results), "{}", shell.results);
+        assert_eq!(shell.history[1].rc, 0);
+        assert_eq!(shell.history[4].rc, 199);
+        assert!(shell.history[4].message.contains("bad.do, line 2"));
+        assert_eq!(shell.history[5].rc, 601);
+    }
+
+    #[test]
+    fn version_and_help_are_commands() {
+        let mut shell = Shell::default();
+        shell.run("version");
+        shell.run("help");
+        assert_eq!(shell.history[0].rc, 0);
+        assert_eq!(shell.history[1].rc, 0);
+        assert!(shell.results.contains("OpenStata version"));
     }
 
     #[test]
