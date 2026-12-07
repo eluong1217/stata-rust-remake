@@ -1,5 +1,5 @@
 use arrow_array::{Array, LargeStringArray, StringArray};
-use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke};
+use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke};
 use opendo_data::{Dataset, NumericColumn};
 use opendo_output::{default_number, format_number};
 
@@ -155,7 +155,7 @@ fn gutter(ui: &mut egui::Ui, text: &str) {
 fn grid_cell(ui: &mut egui::Ui, width: f32, fill: Color32) -> Rect {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), Sense::hover());
     if ui.is_rect_visible(rect) {
-        ui.painter().rect_filled(rect, 0.0, fill);
+        ui.painter().rect_filled(rect, CornerRadius::ZERO, fill);
         let border = Stroke::new(1.0_f32, theme::BORDER);
         ui.painter()
             .line_segment([rect.right_top(), rect.right_bottom()], border);

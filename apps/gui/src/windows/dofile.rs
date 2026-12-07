@@ -18,9 +18,7 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, shell: &mut Shell) {
         .frame(theme::bar_frame())
         .show_inside(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(connection(shell)).color(theme::TEXT_DIM));
                 if !editor.status.is_empty() {
-                    ui.separator();
                     ui.label(&editor.status);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -96,6 +94,12 @@ fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, shell: &mut Shell) {
         if ui.button(format!("{}  New", icons::FILE)).clicked() {
             editor.new_file();
         }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add(
+                egui::Label::new(RichText::new(connection(shell)).color(theme::TEXT_DIM))
+                    .truncate(),
+            );
+        });
     });
 }
 

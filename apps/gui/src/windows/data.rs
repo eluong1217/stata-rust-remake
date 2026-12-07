@@ -40,7 +40,11 @@ impl DataWindow {
         theme::toolbar_frame().show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Browse (Read-only)").strong());
+                egui::Frame::new()
+                    .fill(theme::INSET)
+                    .corner_radius(theme::WIDGET_RADIUS)
+                    .inner_margin(egui::Margin::symmetric(8, 4))
+                    .show(ui, |ui| ui.label("Browse (Read-only)"));
                 ui.separator();
                 ui.checkbox(&mut self.show_labels, "Value labels");
             });
@@ -63,6 +67,7 @@ impl DataWindow {
         egui::SidePanel::right("data_variables")
             .default_width(theme::VARIABLES_WIDTH)
             .width_range(theme::SIDE_PANEL_WIDTHS)
+            .show_separator_line(false)
             .frame(theme::panel_frame())
             .show_inside(ui, |ui| {
                 let rows = shell.variables();
@@ -73,8 +78,17 @@ impl DataWindow {
 
         theme::panel_frame().show(ui, |ui| {
             theme::panel_title(ui, &format!("{}  {}", icons::TABLE, dataset_name(shell)));
-            ui.spacing_mut().item_spacing.y = 0.0;
-            browser::show(ui, data, self.show_labels);
+            if data.n_vars() == 0 {
+                theme::inset_frame().show(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    ui.label(
+                        RichText::new("No variables in the current dataset").color(theme::TEXT_DIM),
+                    );
+                });
+            } else {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                browser::show(ui, data, self.show_labels);
+            }
         });
     }
 }

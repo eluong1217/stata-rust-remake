@@ -169,6 +169,10 @@ impl Host for HistoryHost<'_> {
         self.frontend.return_from_rclass();
     }
 
+    fn echo(&mut self, line: &str) {
+        self.frontend.echo(line);
+    }
+
     fn enter_do_file(&mut self) {
         self.frontend.enter_do_file();
     }

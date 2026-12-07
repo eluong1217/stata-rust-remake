@@ -187,6 +187,7 @@ impl MainWindow {
             egui::SidePanel::left("history")
                 .default_width(theme::HISTORY_WIDTH)
                 .width_range(theme::SIDE_PANEL_WIDTHS)
+                .show_separator_line(false)
                 .frame(theme::panel_frame())
                 .show(ctx, |ui| {
                     let rerun = panels::history(
@@ -204,6 +205,7 @@ impl MainWindow {
             egui::SidePanel::right("variables")
                 .default_width(theme::VARIABLES_WIDTH)
                 .width_range(theme::SIDE_PANEL_WIDTHS)
+                .show_separator_line(false)
                 .frame(theme::panel_frame())
                 .show(ctx, |ui| {
                     let rows = shell.variables();
