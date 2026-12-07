@@ -1,4 +1,5 @@
 mod binary;
+mod cellspec;
 mod design;
 mod dist;
 mod error;
@@ -17,6 +18,7 @@ mod panel;
 mod post;
 mod regress;
 mod table;
+mod tablefile;
 mod tsops;
 mod tsset;
 mod wls;

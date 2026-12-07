@@ -1,18 +1,21 @@
 use std::collections::BTreeMap;
 
-use opendo_commands::{DataState, Registry, StataCommand};
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
+
+use opendo_commands::{DataState, Matrix, Registry, StataCommand};
 use opendo_data::Dataset;
 use opendo_lang::{Command, Context, StataError};
 
+use crate::cellspec::{parse_cells, parse_stats, unquote, Column, Element, Stats};
 use crate::dist::{normal_cdf, t_two_sided_p};
 use crate::eststo::{OWNED_KEY, TITLE_KEY};
 use crate::numfmt::{format_value, valid_format};
 use crate::post::current;
 use crate::regress::LAYOUT_KEY;
+use crate::tablefile::{Entry, Grid, Line, TexStyle};
 use crate::EStore;
-
-const MIN_MODEL_WIDTH: usize = 12;
-const MIN_LABEL_WIDTH: usize = 16;
 
 pub fn register_esttab(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Esttab));
@@ -34,6 +37,18 @@ struct Options {
     interaction: String,
     title: Option<String>,
     notes: bool,
+    cells: Option<Vec<Column>>,
+    collabels: Collabels,
+    stats: Option<Stats>,
+    tex: TexStyle,
+    replace: bool,
+    append: bool,
+}
+
+enum Collabels {
+    Default,
+    Hidden,
+    Given(Vec<String>),
 }
 
 impl Default for Options {
@@ -58,6 +73,12 @@ impl Default for Options {
             interaction: " # ".to_string(),
             title: None,
             notes: true,
+            cells: None,
+            collabels: Collabels::Default,
+            stats: None,
+            tex: TexStyle::default(),
+            replace: false,
+            append: false,
         }
     }
 }
@@ -159,6 +180,19 @@ fn parse_options(command: &Command) -> Result<Options, StataError> {
             "interaction" => options.interaction = text.trim().trim_matches('"').to_string(),
             "title" => options.title = Some(text.trim().trim_matches('"').to_string()),
             "nonotes" | "nonote" => options.notes = false,
+            "cells" | "cell" => options.cells = Some(parse_cells(text)?),
+            "collabels" | "collabel" => {
+                options.collabels = match text.trim() {
+                    "none" => Collabels::Hidden,
+                    _ => Collabels::Given(tokens(text)),
+                }
+            }
+            "stats" | "stat" => options.stats = Some(parse_stats(text)?),
+            "booktabs" => options.tex.booktabs = true,
+            "fragment" => options.tex.fragment = true,
+            "nofloat" => options.tex.nofloat = true,
+            "replace" => options.replace = true,
+            "append" => options.append = true,
             name => return Err(StataError::new(198, format!("option {name} not allowed"))),
         }
     }
@@ -188,7 +222,25 @@ fn natural_key(name: &str) -> (String, u64) {
 }
 
 struct Model {
-    store: EStore,
+    store: Option<EStore>,
+    matrices: Vec<(String, Matrix)>,
+}
+
+impl Model {
+    fn coefficients(store: EStore) -> Model {
+        Model {
+            store: Some(store),
+            matrices: Vec::new(),
+        }
+    }
+
+    fn scalar(&self, key: &str) -> Option<f64> {
+        self.store.as_ref()?.scalars.get(key).copied()
+    }
+
+    fn text(&self, key: &str) -> Option<&String> {
+        self.store.as_ref()?.macros.get(key)
+    }
 }
 
 fn stored(state: &DataState, name: &str) -> Option<EStore> {
@@ -234,34 +286,30 @@ fn requested_names(state: &DataState, text: &str) -> Result<Vec<String>, StataEr
     Ok(names)
 }
 
-fn models(state: &DataState, text: &str) -> Result<Vec<Model>, StataError> {
+fn models(state: &DataState, text: &str, options: &Options) -> Result<Vec<Model>, StataError> {
+    if text.trim().is_empty() && is_estpost(state) {
+        if options.cells.is_none() {
+            return Err(StataError::new(198, "estpost results need option cells()"));
+        }
+        return Ok(vec![Model {
+            store: None,
+            matrices: state.results.e.matrices.clone(),
+        }]);
+    }
     let names = if text.trim().is_empty() {
         stored_names(state, true)
     } else {
         requested_names(state, text)?
     };
     if names.is_empty() {
-        return match current(state) {
-            Ok(store) => Ok(vec![Model {
-                store: store.clone(),
-            }]),
-            Err(error) if is_estpost(state) => Err(StataError::new(
-                198,
-                format!(
-                    "estpost results need option cells(), not yet implemented ({})",
-                    error.message
-                ),
-            )),
-            Err(error) => Err(error),
-        };
+        return Ok(vec![Model::coefficients(current(state)?.clone())]);
     }
     names
         .into_iter()
         .map(|name| {
-            let store = stored(state, &name).ok_or_else(|| {
-                StataError::new(111, format!("estimation result {name} not found"))
-            })?;
-            Ok(Model { store })
+            stored(state, &name)
+                .map(Model::coefficients)
+                .ok_or_else(|| StataError::new(111, format!("estimation result {name} not found")))
         })
         .collect()
 }
@@ -277,10 +325,14 @@ fn is_estpost(state: &DataState) -> bool {
 
 #[derive(Clone)]
 struct Cell {
-    b: f64,
-    se: f64,
-    p: f64,
+    values: BTreeMap<String, f64>,
     base: bool,
+}
+
+impl Cell {
+    fn get(&self, name: &str) -> Option<f64> {
+        self.values.get(name).copied()
+    }
 }
 
 fn layout(store: &EStore) -> Vec<String> {
@@ -298,27 +350,54 @@ fn p_value(store: &EStore, b: f64, se: f64) -> f64 {
     }
 }
 
-fn cells_of(store: &EStore) -> BTreeMap<String, Cell> {
-    layout(store)
+fn coefficient_cell(store: &EStore, name: &str) -> Cell {
+    let (b, se, p, base) = match store.names.iter().position(|n| n == name) {
+        Some(index) => {
+            let b = store.b[index];
+            let se = store.v[index][index].sqrt();
+            (b, se, p_value(store, b, se), false)
+        }
+        None => (0.0, f64::NAN, f64::NAN, true),
+    };
+    let values = [("b", b), ("se", se), ("t", b / se), ("p", p)]
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value))
+        .collect();
+    Cell { values, base }
+}
+
+fn matrix_cell(matrices: &[(String, Matrix)], name: &str) -> Cell {
+    let values = matrices
+        .iter()
+        .filter_map(|(key, matrix)| {
+            let position = matrix.col_names.iter().position(|n| n == name)?;
+            Some((key.clone(), *matrix.cells.get(position)?))
+        })
+        .collect();
+    Cell {
+        values,
+        base: false,
+    }
+}
+
+fn row_order(model: &Model) -> Vec<String> {
+    match &model.store {
+        Some(store) => layout(store),
+        None => model
+            .matrices
+            .first()
+            .map(|(_, matrix)| matrix.col_names.clone())
+            .unwrap_or_default(),
+    }
+}
+
+fn cells_of(model: &Model) -> BTreeMap<String, Cell> {
+    row_order(model)
         .into_iter()
         .map(|name| {
-            let cell = match store.names.iter().position(|n| *n == name) {
-                Some(index) => {
-                    let b = store.b[index];
-                    let se = store.v[index][index].sqrt();
-                    Cell {
-                        b,
-                        se,
-                        p: p_value(store, b, se),
-                        base: false,
-                    }
-                }
-                None => Cell {
-                    b: 0.0,
-                    se: f64::NAN,
-                    p: f64::NAN,
-                    base: true,
-                },
+            let cell = match &model.store {
+                Some(store) => coefficient_cell(store, &name),
+                None => matrix_cell(&model.matrices, &name),
             };
             (name, cell)
         })
@@ -328,7 +407,7 @@ fn cells_of(store: &EStore) -> BTreeMap<String, Cell> {
 fn row_names(models: &[Model], options: &Options) -> Vec<String> {
     let mut rows: Vec<String> = Vec::new();
     for model in models {
-        for name in layout(&model.store) {
+        for name in row_order(model) {
             if !rows.contains(&name) {
                 rows.push(name);
             }
@@ -402,32 +481,66 @@ fn star_pad(options: &Options) -> usize {
         .unwrap_or(0)
 }
 
-fn padded(text: &str, stars: &str, options: &Options) -> String {
-    let fill = star_pad(options).saturating_sub(stars.len());
-    format!("{text}{stars}{}", " ".repeat(fill))
+fn wrapped(text: String, par: &Option<(String, String)>) -> String {
+    match par {
+        Some((open, close)) => format!("{open}{text}{close}"),
+        None => text,
+    }
 }
 
-fn coefficient_lines(cell: Option<&Cell>, options: &Options) -> (String, String) {
+fn element_format(element: &Element, options: &Options) -> String {
+    if let Some(format) = &element.format {
+        return format.clone();
+    }
+    match element.name.as_str() {
+        "b" => options.b_format.clone(),
+        "t" | "z" => options.spread_format.clone(),
+        "p" => "3".to_string(),
+        "count" | "N" | "sum_w" => "0".to_string(),
+        _ => "a3".to_string(),
+    }
+}
+
+fn columns_of(options: &Options) -> Vec<Column> {
+    if let Some(cells) = &options.cells {
+        return cells.clone();
+    }
+    let spread = Element {
+        name: if options.use_se { "se" } else { "t" }.to_string(),
+        format: Some(options.spread_format.clone()),
+        star: false,
+        par: Some(("(".to_string(), ")".to_string())),
+    };
+    let estimate = Element {
+        name: "b".to_string(),
+        format: Some(options.b_format.clone()),
+        star: true,
+        par: None,
+    };
+    vec![vec![estimate, spread]]
+}
+
+fn entry(element: &Element, cell: Option<&Cell>, options: &Options) -> Entry {
     let Some(cell) = cell else {
-        return (String::new(), String::new());
+        return Entry::default();
     };
-    let stars = if cell.base {
-        ""
+    let Some(value) = cell.get(&element.name) else {
+        return Entry::default();
+    };
+    let text = wrapped(
+        format_value(value, &element_format(element, options)),
+        &element.par,
+    );
+    let stars = if element.star && !cell.base {
+        stars_for(options, cell.get("p").unwrap_or(f64::NAN)).to_string()
     } else {
-        stars_for(options, cell.p)
+        String::new()
     };
-    let estimate = padded(&format_value(cell.b, &options.b_format), stars, options);
-    let spread = if options.use_se {
-        cell.se
-    } else {
-        cell.b / cell.se
-    };
-    let below = format!("({})", format_value(spread, &options.spread_format));
-    (estimate, padded(&below, "", options))
+    Entry { text, stars }
 }
 
-fn depvar_title(store: &EStore, options: &Options, data: &Dataset) -> String {
-    let depvar = store.macros.get("depvar").cloned().unwrap_or_default();
+fn depvar_title(model: &Model, options: &Options, data: &Dataset) -> String {
+    let depvar = model.text("depvar").cloned().unwrap_or_default();
     match data.variable(&depvar) {
         Ok(variable) if options.label && !variable.label().is_empty() => {
             variable.label().to_string()
@@ -443,149 +556,242 @@ fn model_titles(models: &[Model], options: &Options, data: &Dataset) -> Vec<Stri
         .map(|(index, model)| match &options.mtitles {
             Some(given) if !given.is_empty() => given.get(index).cloned().unwrap_or_default(),
             Some(_) => model
-                .store
-                .macros
-                .get(TITLE_KEY)
+                .text(TITLE_KEY)
                 .cloned()
-                .unwrap_or_else(|| depvar_title(&model.store, options, data)),
-            None => depvar_title(&model.store, options, data),
+                .unwrap_or_else(|| depvar_title(model, options, data)),
+            None => depvar_title(model, options, data),
         })
         .collect()
 }
 
-struct Table {
-    label_width: usize,
-    model_width: usize,
-    models: usize,
+fn per_model(models: usize, per: usize, first: impl Fn(usize) -> Entry) -> Vec<Entry> {
+    (0..models)
+        .flat_map(|model| (0..per).map(move |column| (model, column)))
+        .map(|(model, column)| {
+            if column == 0 {
+                first(model)
+            } else {
+                Entry::default()
+            }
+        })
+        .collect()
 }
 
-impl Table {
-    fn rule(&self) -> String {
-        "-".repeat(self.label_width + self.models * self.model_width)
-    }
-
-    fn line(&self, label: &str, cells: &[String]) -> String {
-        let mut text = format!("{label:<width$}", width = self.label_width);
-        for cell in cells {
-            text.push_str(&format!("{cell:>width$}", width = self.model_width));
+fn stat_rows(options: &Options) -> Vec<(String, String, String)> {
+    let default_format = |key: &str| if key == "N" { "%9.0f" } else { "3" }.to_string();
+    match &options.stats {
+        Some(stats) => stats
+            .names
+            .iter()
+            .enumerate()
+            .map(|(index, key)| {
+                let label = stats.labels.get(index).unwrap_or(key).clone();
+                let format = stats
+                    .formats
+                    .get(index)
+                    .or(stats.formats.last())
+                    .cloned()
+                    .unwrap_or_else(|| default_format(key));
+                (label, key.clone(), format)
+            })
+            .collect(),
+        None => {
+            let mut rows = Vec::new();
+            if options.r2 {
+                rows.push(("R-sq".to_string(), "r2".to_string(), "3".to_string()));
+            }
+            if options.observations {
+                rows.push(("N".to_string(), "N".to_string(), "%9.0f".to_string()));
+            }
+            rows
         }
-        text
     }
 }
 
-fn statistic_cells(models: &[Model], key: &str, format: &str, options: &Options) -> Vec<String> {
-    models
-        .iter()
-        .map(|model| match model.store.scalars.get(key) {
-            Some(value) => padded(&format_value(*value, format), "", options),
-            None => String::new(),
-        })
-        .collect()
+fn collabel_entries(columns: &[Column], models: usize, options: &Options) -> Option<Vec<Entry>> {
+    let labels: Vec<String> = match &options.collabels {
+        Collabels::Hidden => return None,
+        Collabels::Default if columns.len() < 2 => return None,
+        Collabels::Default => columns
+            .iter()
+            .map(|column| column.first().map(|e| e.name.clone()).unwrap_or_default())
+            .collect(),
+        Collabels::Given(given) => (0..columns.len())
+            .map(|index| given.get(index).cloned().unwrap_or_default())
+            .collect(),
+    };
+    Some(
+        (0..models)
+            .flat_map(|_| labels.iter().map(Entry::plain))
+            .collect(),
+    )
 }
 
-fn build(models: &[Model], options: &Options, data: &Dataset) -> Vec<String> {
-    let all_cells: Vec<BTreeMap<String, Cell>> =
-        models.iter().map(|m| cells_of(&m.store)).collect();
+fn notes(options: &Options, columns: &[Column]) -> (Vec<String>, Vec<(String, String)>) {
+    if !options.notes {
+        return (Vec::new(), Vec::new());
+    }
+    let starred = options.cells.is_none() || columns.iter().flatten().any(|e| e.star);
+    let mut lines = Vec::new();
+    if options.cells.is_none() {
+        let spread = if options.use_se {
+            "Standard errors"
+        } else {
+            "t statistics"
+        };
+        lines.push(format!("{spread} in parentheses"));
+    }
+    let mut ordered = options.stars.clone();
+    ordered.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let legend = if starred {
+        ordered
+            .into_iter()
+            .map(|(symbol, level)| (symbol, format!("p<{level}")))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    (lines, legend)
+}
+
+fn shown<'a>(cells: &'a BTreeMap<String, Cell>, name: &str, options: &Options) -> Option<&'a Cell> {
+    cells
+        .get(name)
+        .filter(|cell| options.base_levels || !cell.base)
+}
+
+fn build(models: &[Model], options: &Options, data: &Dataset) -> Grid {
+    let columns = columns_of(options);
+    let per = columns.len();
+    let height = columns.iter().map(Vec::len).max().unwrap_or(0);
+    let all_cells: Vec<BTreeMap<String, Cell>> = models.iter().map(cells_of).collect();
     let rows: Vec<String> = row_names(models, options)
         .into_iter()
         .filter(|name| {
             all_cells
                 .iter()
-                .filter_map(|cells| cells.get(name))
-                .any(|cell| options.base_levels || !cell.base)
+                .any(|cells| shown(cells, name, options).is_some())
         })
         .collect();
-    let visible = |cells: &BTreeMap<String, Cell>, name: &str| {
-        cells
-            .get(name)
-            .filter(|cell| options.base_levels || !cell.base)
-            .cloned()
-    };
-    let body: Vec<(String, Vec<(String, String)>)> = rows
-        .iter()
-        .map(|name| {
-            let pairs = all_cells
-                .iter()
-                .map(|cells| coefficient_lines(visible(cells, name).as_ref(), options))
-                .collect();
-            (row_label(name, options, data), pairs)
-        })
-        .collect();
-    let numbers: Vec<String> = (1..=models.len())
-        .map(|i| padded(&format!("({i})"), "", options))
-        .collect();
-    let titles: Vec<String> = model_titles(models, options, data)
-        .iter()
-        .map(|t| padded(t, "", options))
-        .collect();
-    let observations = statistic_cells(models, "N", "%9.0f", options);
-    let r_squared = statistic_cells(models, "r2", "3", options);
-    let cell_widths = body
-        .iter()
-        .flat_map(|(_, pairs)| pairs.iter().flat_map(|(a, b)| [a.len(), b.len()]))
-        .chain(numbers.iter().chain(&titles).map(String::len))
-        .chain(observations.iter().chain(&r_squared).map(String::len));
-    let table = Table {
-        label_width: body
-            .iter()
-            .map(|(label, _)| label.chars().count() + 2)
-            .max()
-            .unwrap_or(0)
-            .max(MIN_LABEL_WIDTH),
-        model_width: cell_widths.max().unwrap_or(0).max(MIN_MODEL_WIDTH - 1) + 1,
-        models: models.len(),
-    };
-    let mut out = vec![String::new()];
-    out.extend(options.title.clone());
-    out.push(table.rule());
+    let mut lines = vec![Line::Rule];
     if options.numbers {
-        out.push(table.line("", &numbers));
+        let numbers = per_model(models.len(), per, |m| Entry::plain(format!("({})", m + 1)));
+        lines.push(Line::Row(String::new(), numbers));
     }
-    out.push(table.line("", &titles));
-    out.push(table.rule());
-    for (index, (label, pairs)) in body.iter().enumerate() {
-        if index > 0 {
-            out.push(String::new());
+    let titles = model_titles(models, options, data);
+    if titles.iter().any(|title| !title.is_empty()) {
+        let entries = per_model(models.len(), per, |m| Entry::plain(titles[m].clone()));
+        lines.push(Line::Row(String::new(), entries));
+    }
+    if let Some(entries) = collabel_entries(&columns, models.len(), options) {
+        lines.push(Line::Row(String::new(), entries));
+    }
+    lines.push(Line::Rule);
+    for (index, name) in rows.iter().enumerate() {
+        if index > 0 && height > 1 {
+            lines.push(Line::Blank);
         }
-        let top: Vec<String> = pairs.iter().map(|(a, _)| a.clone()).collect();
-        let below: Vec<String> = pairs.iter().map(|(_, b)| b.clone()).collect();
-        out.push(table.line(label, &top));
-        out.push(table.line("", &below));
+        for line in 0..height {
+            let label = if line == 0 {
+                row_label(name, options, data)
+            } else {
+                String::new()
+            };
+            let entries = all_cells
+                .iter()
+                .flat_map(|cells| {
+                    let cell = shown(cells, name, options);
+                    columns.iter().map(move |column| {
+                        column
+                            .get(line)
+                            .map(|element| entry(element, cell, options))
+                            .unwrap_or_default()
+                    })
+                })
+                .collect();
+            lines.push(Line::Row(label, entries));
+        }
     }
-    out.push(table.rule());
-    if options.r2 {
-        out.push(table.line("R-sq", &r_squared));
+    lines.push(Line::Rule);
+    let stats: Vec<_> = stat_rows(options)
+        .into_iter()
+        .filter(|(_, key, _)| {
+            options.stats.is_some() || models.iter().any(|m| m.scalar(key).is_some())
+        })
+        .collect();
+    for (label, key, format) in &stats {
+        let entries = per_model(models.len(), per, |m| {
+            models[m]
+                .scalar(key)
+                .map(|value| Entry::plain(format_value(value, format)))
+                .unwrap_or_default()
+        });
+        lines.push(Line::Row(label.clone(), entries));
     }
-    if options.observations {
-        out.push(table.line("N", &observations));
+    if !stats.is_empty() {
+        lines.push(Line::Rule);
     }
-    if options.r2 || options.observations {
-        out.push(table.rule());
+    let (notes, legend) = notes(options, &columns);
+    Grid {
+        title: options.title.clone(),
+        lines,
+        columns: models.len() * per,
+        notes,
+        legend,
+        star_pad: star_pad(options),
     }
-    out.extend(notes(options));
-    out
 }
 
-fn notes(options: &Options) -> Vec<String> {
-    if !options.notes {
-        return Vec::new();
+fn split_using(arguments: &str) -> (&str, Option<&str>) {
+    let text = arguments.trim();
+    if let Some(file) = text.strip_prefix("using ") {
+        return ("", Some(unquote(file)));
     }
-    let spread = if options.use_se {
-        "Standard errors"
-    } else {
-        "t statistics"
+    match text.split_once(" using ") {
+        Some((names, file)) => (names, Some(unquote(file))),
+        None => (text, None),
+    }
+}
+
+fn file_lines(grid: &Grid, options: &Options, name: &str) -> Vec<String> {
+    let extension = PathBuf::from(name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    match extension.as_str() {
+        "tex" => grid.tex(options.tex),
+        "rtf" => grid.rtf(),
+        "csv" => grid.csv(),
+        _ => grid.screen(),
+    }
+}
+
+fn write_file(
+    state: &DataState,
+    name: &str,
+    lines: &[String],
+    options: &Options,
+) -> Result<(), StataError> {
+    let path = match &state.directory {
+        Some(directory) => directory.join(name),
+        None => PathBuf::from(name),
     };
-    let mut lines = vec![format!("{spread} in parentheses")];
-    if !options.stars.is_empty() {
-        let mut ordered = options.stars.clone();
-        ordered.sort_by(|a, b| b.1.total_cmp(&a.1));
-        let legend: Vec<String> = ordered
-            .iter()
-            .map(|(symbol, level)| format!("{symbol} p<{level}"))
-            .collect();
-        lines.push(legend.join(", "));
+    if path.exists() && !options.replace && !options.append {
+        return Err(StataError::new(602, format!("file {name} already exists")));
     }
-    lines
+    let failure = |_| StataError::new(603, format!("file {name} could not be opened"));
+    let mut text = lines.join("\n");
+    text.push('\n');
+    if options.append {
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .map_err(failure)?;
+        file.write_all(text.as_bytes()).map_err(failure)
+    } else {
+        fs::write(&path, text).map_err(failure)
+    }
 }
 
 struct Esttab;
@@ -598,7 +804,7 @@ impl StataCommand<DataState> for Esttab {
         6
     }
     fn syntax(&self) -> &'static str {
-        "[namelist] [, b(fmt) se(fmt) t(fmt) star() nostar r2 label mtitles() nonumbers noobs drop() varlabels() nobaselevels interaction() title() nonotes]"
+        "[namelist] [using filename] [, b(fmt) se(fmt) t(fmt) star() nostar r2 label mtitles() nonumbers noobs drop() varlabels() nobaselevels interaction() title() nonotes cells() collabels() stats() booktabs fragment nofloat replace append]"
     }
     fn run(
         &self,
@@ -607,10 +813,17 @@ impl StataCommand<DataState> for Esttab {
         context: Context,
     ) -> Result<(), StataError> {
         let options = parse_options(command)?;
-        let models = models(state, &command.arguments)?;
-        let lines = build(&models, &options, &state.data);
-        if !context.quiet {
-            for line in lines {
+        let (names, file) = split_using(&command.arguments);
+        let models = models(state, names, &options)?;
+        let grid = build(&models, &options, &state.data);
+        if let Some(name) = file {
+            write_file(state, name, &file_lines(&grid, &options, name), &options)?;
+            if !context.quiet {
+                state.print(&format!("(output written to {name})"));
+            }
+        } else if !context.quiet {
+            state.print("");
+            for line in grid.screen() {
                 state.print(&line);
             }
         }
