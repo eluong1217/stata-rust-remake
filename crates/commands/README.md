@@ -48,6 +48,9 @@ Part of the opendo workspace. See the root README.
 ## Scalars, returned results and matrices
 
 `register_results` adds `scalar` (define, list, drop), `return list|clear`, `ereturn list|clear` and `assert exp [if] [in] [, rc0]`. `register_matrix` adds `matrix` (define from literals, `I()`, `J()`, `+ - * /`, transpose; `list`, `drop`, `rownames`, `colnames`). Values live in `DataState::results`. Expressions in `generate`, `replace`, `assert` and `scalar` see scalars by name, `scalar(name)`, `r(name)` and `e(name)`; a dataset variable wins over a scalar of the same name. `count` stores `r(N)`. A failed `assert` prints `N contradictions in M observations` and returns `r(9)`. Matrix element subscripts (`A[1,2]`) and `matrix accum`-style commands are not implemented. Layouts of `scalar list`, `return list` and `matrix list` are pending the oracle case `results_scalars_matrices`.
+## ls and dir
+
+On unix, `ls` and `dir` print a blank line and then the output of the system `ls -l` (run without a shell), matching Stata 13.1 on macOS. A directory argument is listed with `ls -l`; a pattern with `*` or `?` is expanded in Rust against the working directory (hidden files excluded, sorted) and the matches are passed to `ls`, so no `total` line appears. A failing `ls` is `r(170)`; a pattern with no match is `r(601)` with `file X not found`, a message not yet observed in Stata. Other platforms print bare sorted names.
 ## Program definitions
 
 Programs, `syntax`, `args`, `marksample` and the temp commands live in the `opendo-lang` runtime because they need the macro store; see its README. `tests/programs.rs` runs a hand-written `.ado` file (`syntax`, `marksample`, `tempvar`) through the real `generate` and `replace` commands. The front end must provide `version` (the test host ignores it) and a `Host::expand_varlist` over the current dataset.
