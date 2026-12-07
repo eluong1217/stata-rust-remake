@@ -12,6 +12,7 @@ pub(crate) use self::main::MainWindow;
 #[derive(Default)]
 pub(crate) struct Editors {
     dofile: Editor,
+    dofile_window: dofile::DoFileWindow,
     data: DataWindow,
     dofile_view: EditorViewport,
     data_view: EditorViewport,
@@ -23,7 +24,7 @@ impl Editors {
         let results_len = shell.results.len();
         self.dofile_view
             .show(ctx, "do-file-editor", &dofile::title(&self.dofile), |ui| {
-                dofile::show(ui, &mut self.dofile, shell)
+                self.dofile_window.show(ui, &mut self.dofile, shell)
             });
         self.data_view
             .show(ctx, "data-editor", &data::title(shell), |ui| {
@@ -106,7 +107,7 @@ mod tests {
 
         app.editors.dofile_view.open(&ctx);
         app.editors.data_view.open(&ctx);
-        app.editors.dofile.text = "display 42".into();
+        app.editors.dofile.active_mut().text = "display 42".into();
         assert!(!app
             .editors
             .dofile_view
@@ -129,7 +130,7 @@ mod tests {
         assert!(app.editors.data_view.close_if_requested(&close));
         assert!(!app.editors.data_view.open);
         assert!(app.editors.dofile_view.open);
-        assert_eq!(app.editors.dofile.text, "display 42");
+        assert_eq!(app.editors.dofile.active().text, "display 42");
     }
 
     #[test]
@@ -138,7 +139,7 @@ mod tests {
         app.editors
             .dofile_view
             .open(&eframe::egui::Context::default());
-        app.editors.dofile.text = "frobnicate".into();
+        app.editors.dofile.active_mut().text = "frobnicate".into();
         app.main.input = "clear".into();
         app.main.run_input(&mut app.shell);
         assert_eq!(app.shell.history.len(), 1);
@@ -151,7 +152,8 @@ mod tests {
         let mut app = App::default();
         app.main.input = "set obs 3".into();
         app.main.run_input(&mut app.shell);
-        app.editors.dofile.text = "generate x = 42\ncount\nfrobnicate\ndisplay 99".into();
+        app.editors.dofile.active_mut().text =
+            "generate x = 42\ncount\nfrobnicate\ndisplay 99".into();
 
         app.editors.dofile.run_file(&mut app.shell);
 

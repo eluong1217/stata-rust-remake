@@ -1,3 +1,5 @@
+use std::{io, path::PathBuf};
+
 use opendo_lang::{
     is_file_command, run_command, run_source, CommandError, Context, Host, MacroStore, Session,
     StataError,
@@ -84,6 +86,13 @@ impl Shell {
         }
         self.results.push('\n');
         self.history.push(HistoryEntry::new(line, rc, message));
+    }
+
+    pub(crate) fn working_directory(&self) -> io::Result<PathBuf> {
+        match &self.frontend.state.directory {
+            Some(directory) => Ok(directory.clone()),
+            None => std::env::current_dir(),
+        }
     }
 
     pub fn dataset_name(&self) -> Option<&str> {
