@@ -20,8 +20,8 @@ file {DTA} saved
 ------------------------------------------------------------------------------
 . logit d x
 Iteration 0:   log likelihood = -8.1503192
-Iteration 1:   log likelihood = -7.0644959
-Iteration 2:   log likelihood = -7.0480346
+Iteration 1:   log likelihood = -7.0542827
+Iteration 2:   log likelihood = -7.0479972
 Iteration 3:   log likelihood = -7.0479958
 Iteration 4:   log likelihood = -7.0479958
 
