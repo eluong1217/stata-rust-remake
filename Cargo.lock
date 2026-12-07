@@ -2812,6 +2812,7 @@ name = "opendo-gui"
 version = "0.1.0"
 dependencies = [
  "arrow-array",
+ "chrono",
  "eframe",
  "opendo-commands",
  "opendo-data",
