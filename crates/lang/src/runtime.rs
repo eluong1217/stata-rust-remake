@@ -65,6 +65,8 @@ pub trait Host {
     fn condition(&mut self, expression: &str, context: Context) -> Result<bool, StataError>;
     fn expand_varlist(&mut self, varlist: &str) -> Result<Vec<String>, StataError>;
     fn return_from_rclass(&mut self) {}
+    fn enter_do_file(&mut self) {}
+    fn leave_do_file(&mut self) {}
     fn read_file(&mut self, path: &str) -> Result<String, StataError> {
         std::fs::read_to_string(path)
             .map_err(|_| StataError::new(601, format!("file {path} not found")))
@@ -307,7 +309,9 @@ impl<H: Host> Runner<'_, H> {
         let saved_quiet = std::mem::replace(&mut self.quiet, quiet);
         let result = if own_locals {
             let saved = macros.swap_locals(positional_locals(words.collect()));
+            self.host.enter_do_file();
             let result = self.source(&path, &source, macros);
+            self.host.leave_do_file();
             macros.swap_locals(saved);
             result
         } else {
