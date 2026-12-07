@@ -1,25 +1,22 @@
-# Handoff note (2026-12-06)
+# Handoff note (2026-12-07)
 
-State: branch `master`, nothing pushed to GitHub (origin/main is still the first commit).
+State: branch `master`, pushed to `origin/main`. `cargo fmt`, clippy `-D warnings`, `cargo test --workspace`, `check-layers` and `corpus verify` all pass.
 
-## Merged and done
-T017, T030, T031 (merged; status stays todo until a `v*` tag is pushed and the release run is seen), T051a-d, T052-T062, T060b, T071, T080, T090, T091, T093, T100, T110.
+## Done this session
+- T147: recode, egen, tabulate summarize and logit/probit factor match the real Stata 13.1 logs (CI was red until this landed).
+- T135 collapse weights, T137 margins dydx() after regress, T139 infix inline spec.
+- T144 Data Editor window (Codex), T148 close do-file tabs (Codex). Both need a visual check by the maintainer.
+- T124 split into T149-T161 (graphics in new ROADMAP Phase 12, plus sysuse, suest, : dir, frames, separate, tab1, binscatter2).
+- New tickets T162-T171: large-data memory/speed, MCP structured results and snapshots/guardrails, file-format parity (export excel, insheet/import delimited options, infile/dictionaries, saveold/partial use, SAS XPORT, SAS/SPSS), echo do-file lines verbatim with comments.
 
-## Open
-- T092 GUI do-file editor: finished on branch `worktree-agent-ab23ca09f3c0600f1` (commit 40109bb). Not merged: conflicts with T091/T093 in apps/gui/src/main.rs, apps/gui/src/shell.rs, apps/gui/README.md. Merge by hand.
-- Not started: T063 post-estimation, T064 maximum likelihood, T065 panel models, T081 community package test set. Prerequisites are all merged.
-- T018, T019: need a Stata newer than 13.1 (only 13.1 is available).
+## Next
+Suggested batch: T138 (margins after logit/probit), T162 (large data), T163 (MCP structured results), T171 (echo comments). Then graphics T149 and the format tickets. T018/T019 need a Stata newer than 13.1. T158 frames and T170 SAS/SPSS have no 13.1 oracle.
 
-## Stata run needed (one run covers all)
-From the project root in Stata 13.1: `do tests/run_corpus.do`. Fills the pending cases: egen_core, labels_formats, reshape_long_wide, data_merge_append, data_aggregation, data_conversion, descriptive_stats, import_export_delimited, results_scalars_matrices, ado_program, regress_basic, factor_variables_ts.
-The script also overwrites display_log and the four dta_writer_* logs with Stata 13.1 errors. Revert those with `git checkout tests/corpus/display_log tests/corpus/dta_writer_118 tests/corpus/dta_writer_118_msf tests/corpus/dta_writer_119 tests/corpus/dta_writer_119_msf`, then run `cargo xtask corpus update`. Then fix whatever the real logs disagree with.
-regress_basic and factor_variables_ts need their input.dta written in Stata first.
+## Stata run needed
+From the project root in Stata 13.1: `do tests/run_corpus.do`, then `cargo xtask corpus update` and `cargo test --workspace`. Pending cases from this session: recode_rules (reset after its log stopped at r(198)), collapse_weights, infix_inline, margins_regress, data_editor_commands. logit_probit_factor and e_sample need a real input.dta written in Stata first. Restore the dta_writer_118*/119* logs afterwards with `git checkout -- tests/corpus/dta_writer_11[89]*/expected.log`.
 
-## Follow-ups
-- Run `cargo test --workspace` on merged master (last full run was before the T061/T091/T093/T031/T100/T060b merges). `use_refuses_to_discard_changes` and other io tests failed once under load; suspected shared temp dir.
-- Extend crates/commands/tests/corpus.rs replay to egen, merge, append, label, notes, collapse, import, export, scalar, matrix, regress (regress replay lives in crates/estimate/tests/regress.rs because of layering).
-- The scorecard (xtask scorecard) misreads which commands exist.
-- Output crate prints `1e+300`; Stata prints `1.00e+300` (workaround in apps/cli/src/list.rs).
-- Windows CI was red on the original skeleton commit; likely CRLF vs corpus hashes. .gitattributes (`tests/corpus/** -text`) added as a probable fix. Check the real log after the first push.
-- T061 acceptance (SEs match Stata to 1e-8) is unverified until Stata output exists.
-- Merge-helper script used this session: /private/tmp/claude-501/mergeone.py (scratch, may be gone).
+## Findings
+- Benchmark vs Stata 13 (synthetic, 1M and 10M rows): the clone is faster on compute (sort ~2x, collapse ~15x, startup 0.03 s vs ~16 s) but slower on tabulate and save/use, and save+use peaks at ~14x the .dta size in memory. Details and targets in T162.
+- Open guesses to confirm with Stata output: two-way tabulate summarize title position, collapse r() code for refused stats under pw/iw, infix observation count after if/in, margins header widths.
+- Codex: run `codex exec` with `< /dev/null` in the background and check a session log appears; one run hung for 2 h without it, another stalled on a network error near the end.
+- Agent worktrees are created from `origin/main`, so push before starting a batch or expect stale bases (the known replay failure shows up in their reports).
