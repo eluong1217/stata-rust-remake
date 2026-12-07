@@ -66,6 +66,7 @@ pub trait Host {
     fn expand_varlist(&mut self, varlist: &str) -> Result<Vec<String>, StataError>;
     fn return_from_rclass(&mut self) {}
     fn echo(&mut self, _line: &str) {}
+    fn report(&mut self, _message: &str) {}
     fn enter_do_file(&mut self) {}
     fn leave_do_file(&mut self) {}
     fn read_file(&mut self, path: &str) -> Result<String, StataError> {
@@ -239,9 +240,15 @@ impl<H: Host> Runner<'_, H> {
             }
             rest = tail.strip_prefix(':').unwrap_or(tail).trim_start();
         }
+        let noisy = !quiet;
         let result = self.command(rest, macros, quiet);
         if !capture {
             return result;
+        }
+        if let (true, Err(Failure::Command(error))) = (noisy, &result) {
+            if !error.message.is_empty() {
+                self.host.report(&error.message);
+            }
         }
         self.rc = match result {
             Ok(()) => 0,

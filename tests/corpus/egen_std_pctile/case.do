@@ -13,7 +13,7 @@ save input, replace
 use input, clear
 egen z = std(x)
 egen z2 = std(x), mean(10) std(2)
-egen zg = std(x), by(g)
+capture noisily egen zg = std(x), by(g)
 egen p10 = pctile(y), p(10)
 egen p25 = pctile(y), p(25)
 egen p90 = pctile(y), p(90)

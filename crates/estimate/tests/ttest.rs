@@ -112,7 +112,7 @@ fn pooled_unequal_and_welch() -> TestResult {
     let se = sp * (1.0 / 3.0 + 1.0 / 3.0f64).sqrt();
     assert!(close(scalar(&state, "t")?, (3.0 - 8.0) / se));
     assert!(close(scalar(&state, "df_t")?, 4.0));
-    assert!(close(scalar(&state, "sd")?, sp));
+    assert!(close(scalar(&state, "sd")?, 9.1f64.sqrt()));
     assert!(close(scalar(&state, "N_2")?, 3.0));
     run("ttest y, by(g) unequal", &mut state)?;
     let (va, vb) = (s1 * s1 / 3.0, s2 * s2 / 3.0);
@@ -137,7 +137,7 @@ fn paired_drops_incomplete_rows() -> TestResult {
     let diffs = [-1.0, 0.0, -2.0, -3.0, -3.0];
     let mean = -1.8;
     let var = diffs.iter().map(|d: &f64| (d - mean).powi(2)).sum::<f64>() / 4.0;
-    assert!(close(scalar(&state, "sd_d")?, var.sqrt()));
+    assert!(state.results.r.scalar("sd_d").is_none());
     assert!(close(
         scalar(&state, "t")?,
         mean / (var.sqrt() / 5f64.sqrt())

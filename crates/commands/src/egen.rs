@@ -196,6 +196,12 @@ fn summarize(
         _ => None,
     };
     let standardize = function == "std";
+    if standardize && !by.is_empty() {
+        return Err(StataError::new(
+            190,
+            "egen ... std() may not be combined with by",
+        ));
+    }
     let target_mean = number_option(command, "mean", 0.0)?;
     let target_sd = number_option(command, "std", 1.0)?;
     let apply: Summary = if level.is_some() || standardize {

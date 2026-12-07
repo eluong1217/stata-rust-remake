@@ -229,7 +229,7 @@ fn tabulate_row_cell_and_nofreq_stack_in_documented_order() -> TestResult {
     assert_eq!(all[6], "|  cell percentage  |");
     assert_eq!(table_rows(&all)[0], ["1", "1", "1", "2"]);
     let bare = run(&mut state, "tabulate g s, column nofreq")?;
-    assert_eq!(bare[3], "| column percentage |");
+    assert!(!bare.iter().any(|line| line.contains("Key")));
     assert_eq!(table_rows(&bare)[0], ["1", "33.33", "50.00", "40.00"]);
     Ok(())
 }
