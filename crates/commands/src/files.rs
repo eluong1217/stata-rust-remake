@@ -130,7 +130,7 @@ impl StataCommand<DataState> for Cd {
             .filter(|path| path.is_dir())
             .ok_or_else(|| StataError::new(170, format!("unable to change to {target}")))?;
         state.directory = Some(changed);
-        Ok(())
+        print_directory(state)
     }
 }
 
