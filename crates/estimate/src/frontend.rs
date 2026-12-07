@@ -11,7 +11,7 @@ use opendo_lang::{resolve_varlist, Context, Host, MacroScope, MacroStore, StataE
 
 use crate::{
     register_binary, register_eststo, register_esttab, register_panel, register_postestimation,
-    register_regress,
+    register_regress, register_ttest,
 };
 
 pub fn register_all(registry: &mut Registry<DataState>) {
@@ -40,6 +40,7 @@ pub fn register_all(registry: &mut Registry<DataState>) {
     register_postestimation(registry);
     register_eststo(registry);
     register_esttab(registry);
+    register_ttest(registry);
     register_ado(registry);
 }
 

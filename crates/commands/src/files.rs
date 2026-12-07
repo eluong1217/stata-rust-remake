@@ -121,17 +121,39 @@ impl StataCommand<DataState> for Cd {
         state: &mut DataState,
         _context: Context,
     ) -> Result<(), StataError> {
-        let target = unquote(&command.arguments);
-        if target.is_empty() {
-            return print_directory(state);
-        }
-        let changed = fs::canonicalize(resolve(state, target))
-            .ok()
-            .filter(|path| path.is_dir())
-            .ok_or_else(|| StataError::new(170, format!("unable to change to {target}")))?;
-        state.directory = Some(changed);
-        print_directory(state)
+        change_directory(state, unquote(&command.arguments), home_directory())
     }
+}
+
+fn home_directory() -> Option<PathBuf> {
+    let name = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(name).map(PathBuf::from)
+}
+
+fn expand_home(target: &str, home: Option<&Path>) -> Option<String> {
+    let rest = target.strip_prefix('~')?;
+    if !(rest.is_empty() || rest.starts_with('/') || rest.starts_with(std::path::MAIN_SEPARATOR)) {
+        return None;
+    }
+    let home = home?;
+    Some(format!("{}{rest}", home.display()))
+}
+
+fn change_directory(
+    state: &mut DataState,
+    target: &str,
+    home: Option<PathBuf>,
+) -> Result<(), StataError> {
+    if target.is_empty() {
+        return print_directory(state);
+    }
+    let expanded = expand_home(target, home.as_deref());
+    let changed = fs::canonicalize(resolve(state, expanded.as_deref().unwrap_or(target)))
+        .ok()
+        .filter(|path| path.is_dir())
+        .ok_or_else(|| StataError::new(170, format!("unable to change to {target}")))?;
+    state.directory = Some(changed);
+    print_directory(state)
 }
 
 struct Dir(&'static str);
@@ -275,5 +297,54 @@ impl StataCommand<DataState> for Type {
             state.print(line);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn home_fixture(name: &str) -> Result<PathBuf, std::io::Error> {
+        let home = fs::canonicalize(std::env::temp_dir())?.join(name);
+        let _ = fs::remove_dir_all(&home);
+        fs::create_dir_all(home.join("sub"))?;
+        Ok(home)
+    }
+
+    #[test]
+    fn cd_tilde_goes_home_and_prints_it() -> Result<(), Box<dyn std::error::Error>> {
+        let home = home_fixture("opendo-cd-home-a")?;
+        let mut state = DataState::new();
+        change_directory(&mut state, "~", Some(home.clone()))?;
+        assert_eq!(state.directory, Some(home.clone()));
+        assert_eq!(state.output, format!("{}\n", home.display()));
+        Ok(())
+    }
+
+    #[test]
+    fn cd_tilde_subdirectory_and_missing() -> Result<(), Box<dyn std::error::Error>> {
+        let home = home_fixture("opendo-cd-home-b")?;
+        let mut state = DataState::new();
+        change_directory(&mut state, "~/sub", Some(home.clone()))?;
+        assert_eq!(state.directory, Some(home.join("sub")));
+        let error = change_directory(&mut state, "~/missing", Some(home.clone())).err();
+        assert_eq!(error.map(|e| e.rc), Some(170));
+        Ok(())
+    }
+
+    #[test]
+    fn tilde_elsewhere_or_without_home_is_not_expanded() {
+        let home = Path::new("/h");
+        assert_eq!(expand_home("a/~", Some(home)), None);
+        assert_eq!(expand_home("~user", Some(home)), None);
+        assert_eq!(expand_home("~/x", None), None);
+        assert_eq!(expand_home("~/x", Some(home)), Some("/h/x".to_string()));
+    }
+
+    #[test]
+    fn cd_tilde_without_home_fails_170() {
+        let mut state = DataState::new();
+        let error = change_directory(&mut state, "~", None).err();
+        assert_eq!(error.map(|e| e.rc), Some(170));
     }
 }
