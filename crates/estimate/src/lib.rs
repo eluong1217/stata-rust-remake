@@ -3,6 +3,7 @@ mod design;
 mod dist;
 mod error;
 mod estore;
+mod eststo;
 mod frontend;
 mod fvdisplay;
 mod fverror;
@@ -26,6 +27,7 @@ pub use dist::{
 };
 pub use error::EstimateError;
 pub use estore::EStore;
+pub use eststo::register_eststo;
 pub use frontend::{register_all, Frontend};
 pub use fverror::FvError;
 pub use fvparse::{parse_terms, Base, Factor, Kind, Term, TsKind, TsOp};

@@ -4,6 +4,7 @@ mod convert;
 mod describe;
 mod display;
 mod egen;
+mod estout;
 mod files;
 mod generate;
 mod io;
@@ -29,6 +30,7 @@ pub use aggregate::register_aggregation;
 pub use convert::register_conversion;
 pub use describe::register_describe;
 pub use egen::register_egen;
+pub use estout::register_estout;
 pub use files::register_files;
 pub use generate::register_generation;
 pub use io::register_io;
@@ -45,13 +47,31 @@ pub use state::DataState;
 pub use structural::register_structural;
 pub use summarize::register_statistics;
 
-use opendo_lang::{parse_command, Command, Context, StataError};
+use opendo_lang::{parse_command, Command, Context, Prefix, StataError};
 
 pub trait StataCommand<S> {
     fn name(&self) -> &'static str;
     fn min_abbrev(&self) -> usize;
     fn syntax(&self) -> &'static str;
+    fn takes_colon_prefix(&self) -> bool {
+        false
+    }
     fn run(&self, command: &Command, state: &mut S, context: Context) -> Result<(), StataError>;
+}
+
+fn colon_split(text: &str) -> Option<(&str, &str)> {
+    let mut depth = 0usize;
+    let mut quoted = false;
+    for (index, c) in text.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => depth = depth.saturating_sub(1),
+            ':' if !quoted && depth == 0 => return Some((&text[..index], &text[index + 1..])),
+            _ => {}
+        }
+    }
+    None
 }
 
 pub struct Registry<S> {
@@ -87,11 +107,30 @@ impl<S> Registry<S> {
     }
 
     pub fn execute(&self, text: &str, state: &mut S, context: Context) -> Result<(), StataError> {
+        let first = text
+            .trim_start()
+            .split(|c: char| c.is_whitespace() || c == ',' || c == ':')
+            .next()
+            .unwrap_or("");
+        if self.resolve(first).is_some_and(|c| c.takes_colon_prefix()) {
+            if let Some((head, inner)) = colon_split(text) {
+                self.execute(inner, state, context)?;
+                return self.execute(head, state, context);
+            }
+        }
         let parsed =
             parse_command(text, 0).map_err(|e| StataError::new(198, e.kind.to_string()))?;
         let command = self.resolve(&parsed.name).ok_or_else(|| {
             StataError::new(199, format!("command {} not implemented", parsed.name))
         })?;
-        command.run(&parsed, state, context)
+        let quiet = parsed
+            .prefixes
+            .iter()
+            .fold(context.quiet, |quiet, prefix| match prefix {
+                Prefix::Quietly => true,
+                Prefix::Noisily => false,
+                _ => quiet,
+            });
+        command.run(&parsed, state, Context { quiet, ..context })
     }
 }
