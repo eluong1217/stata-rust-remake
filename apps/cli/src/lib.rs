@@ -3,6 +3,7 @@ mod error;
 mod export;
 mod list;
 mod mcp;
+mod results_json;
 
 use std::fs::File;
 use std::io::BufReader;

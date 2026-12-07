@@ -1,5 +1,6 @@
 use std::io::{self, BufRead, Write};
 
+use crate::results_json::{data_json, results_json, DEFAULT_ROW_CAP};
 use opendo_estimate::Frontend;
 use opendo_lang::{run_source, Session};
 use serde_json::{json, Value};
@@ -28,10 +29,27 @@ fn tool_list() -> Value {
     json!([
         tool(
             "run_do",
-            "Run a do-file (path) or inline do-file text (source) in the persistent session and return the printed output.",
+            "Run a do-file (path) or inline do-file text (source) in the persistent session. Returns the printed output plus structuredContent with rc, r(), e() and a dataset summary.",
             json!({
                 "path": text_property("do-file path"),
                 "source": text_property("do-file text"),
+            }),
+            &[],
+        ),
+        tool(
+            "results",
+            "Return rc, r(), e() scalars/macros/matrices and a dataset summary of the persistent session as JSON, without running anything.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "data",
+            "Return rows of the session dataset as JSON. Missing values are null and listed in `missing` with their code.",
+            json!({
+                "varlist": text_property("variables (default all)"),
+                "if": text_property("if expression"),
+                "in": text_property("in range, e.g. 1/10"),
+                "rows": {"type": "integer", "description": "row cap (default 100)"},
             }),
             &[],
         ),
@@ -72,6 +90,14 @@ fn tool_result(outcome: Result<String, String>) -> Value {
     json!({"content": [{"type": "text", "text": text}], "isError": is_error})
 }
 
+fn structured_result(text: String, is_error: bool, structured: Value) -> Value {
+    json!({
+        "content": [{"type": "text", "text": text}],
+        "structuredContent": structured,
+        "isError": is_error,
+    })
+}
+
 fn cli_tool(name: &str, arguments: &Value) -> Result<String, String> {
     let file = argument(arguments, "file").ok_or("missing argument: file\nr(198);")?;
     let mut args = vec![name.to_string(), file.to_string()];
@@ -90,35 +116,63 @@ fn cli_tool(name: &str, arguments: &Value) -> Result<String, String> {
 }
 
 impl McpServer {
-    fn run_do(&mut self, arguments: &Value) -> Result<String, String> {
+    fn run_do(&mut self, arguments: &Value) -> Value {
         let (file, source) = match (argument(arguments, "path"), argument(arguments, "source")) {
-            (Some(path), _) => (
-                path.to_string(),
-                std::fs::read_to_string(path)
-                    .map_err(|_| format!("file {path} not found\nr(601);"))?,
-            ),
+            (Some(path), _) => match std::fs::read_to_string(path) {
+                Ok(source) => (path.to_string(), source),
+                Err(_) => return self.failure(601, format!("file {path} not found")),
+            },
             (None, Some(source)) => ("mcp.do".to_string(), source.to_string()),
-            (None, None) => return Err("run_do needs path or source\nr(198);".to_string()),
+            (None, None) => return self.failure(198, "run_do needs path or source".to_string()),
         };
         let result = run_source(&mut self.session, &file, &source, &mut self.frontend);
         let mut text = std::mem::take(&mut self.frontend.state.output);
-        match result {
-            Ok(()) => Ok(text),
-            Err(error) => {
-                text.push_str(&error.to_string());
-                Err(text)
-            }
+        let rc = result.as_ref().err().map_or(0, |error| error.rc);
+        if let Err(error) = &result {
+            text.push_str(&error.to_string());
+        }
+        structured_result(text, result.is_err(), self.results(rc))
+    }
+
+    fn results(&self, rc: i32) -> Value {
+        results_json(&self.frontend.state, rc)
+    }
+
+    fn failure(&self, rc: i32, message: String) -> Value {
+        let mut structured = self.results(rc);
+        structured["message"] = json!(message);
+        structured_result(format!("{message}\nr({rc});"), true, structured)
+    }
+
+    fn data(&self, arguments: &Value) -> Value {
+        let cap = arguments
+            .get("rows")
+            .and_then(Value::as_u64)
+            .map_or(DEFAULT_ROW_CAP, |rows| rows as usize);
+        match data_json(
+            &self.frontend.state.data,
+            argument(arguments, "varlist"),
+            argument(arguments, "if"),
+            argument(arguments, "in"),
+            cap,
+        ) {
+            Ok(structured) => structured_result(structured.to_string(), false, structured),
+            Err((rc, message)) => self.failure(rc, message),
         }
     }
 
     fn call(&mut self, params: &Value) -> Option<Value> {
         let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
-        let outcome = match params.get("name")?.as_str()? {
+        Some(match params.get("name")?.as_str()? {
             "run_do" => self.run_do(&arguments),
-            name @ ("describe" | "list" | "export") => cli_tool(name, &arguments),
+            "results" => {
+                let structured = self.results(self.session.rc);
+                structured_result(structured.to_string(), false, structured)
+            }
+            "data" => self.data(&arguments),
+            name @ ("describe" | "list" | "export") => tool_result(cli_tool(name, &arguments)),
             _ => return None,
-        };
-        Some(tool_result(outcome))
+        })
     }
 
     pub fn handle(&mut self, request: &Value) -> Option<Value> {
