@@ -89,6 +89,8 @@ Generated from tickets.csv.
 ## Phase 10 Agents
 
 - T100: MCP server
+- T163: MCP results as structured JSON
+- T164: MCP snapshots, undo and write guardrails
 
 ## Phase 11 Mata
 
