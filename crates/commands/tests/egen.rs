@@ -208,3 +208,80 @@ fn missing_count_message() -> TestResult {
     assert_eq!(state.output, "(1 missing value generated)\n");
     Ok(())
 }
+
+fn close(actual: &[Option<f64>], expected: &[Option<f64>]) -> bool {
+    actual.len() == expected.len()
+        && actual.iter().zip(expected).all(|pair| match pair {
+            (Some(a), Some(b)) => (a - b).abs() < 1e-5,
+            (None, None) => true,
+            _ => false,
+        })
+}
+
+fn moments(values: &[Option<f64>]) -> (f64, f64) {
+    let present: Vec<f64> = values.iter().flatten().copied().collect();
+    let n = present.len() as f64;
+    let mean = present.iter().sum::<f64>() / n;
+    let var = present.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (n - 1.0);
+    (mean, var.sqrt())
+}
+
+#[test]
+fn std_standardizes() -> TestResult {
+    let mut state = sample()?;
+    ok(&mut state, "egen z = std(x)")?;
+    let z = numbers(&state, "z")?;
+    assert_eq!(z[2], None);
+    let (mean, sd) = moments(&z);
+    assert!(mean.abs() < 1e-5 && (sd - 1.0).abs() < 1e-5);
+    ok(&mut state, "egen w = std(x), mean(10) std(2)")?;
+    let (mean, sd) = moments(&numbers(&state, "w")?);
+    assert!((mean - 10.0).abs() < 1e-5 && (sd - 2.0).abs() < 1e-5);
+    ok(&mut state, "egen v = std(x) if g == 2")?;
+    assert_eq!(numbers(&state, "v")?[1], None);
+    Ok(())
+}
+
+#[test]
+fn std_by_group() -> TestResult {
+    let mut state = sample()?;
+    ok(&mut state, "egen z = std(y), by(g)")?;
+    let h = 1.0 / 2f64.sqrt();
+    assert!(close(
+        &numbers(&state, "z")?,
+        &[Some(-h), None, None, None, Some(h)]
+    ));
+    Ok(())
+}
+
+#[test]
+fn percentiles() -> TestResult {
+    let mut state = sample()?;
+    ok(&mut state, "egen m = median(x)")?;
+    assert!(close(&numbers(&state, "m")?, &[Some(3.5); 5]));
+    ok(&mut state, "egen p25 = pctile(x), p(25)")?;
+    assert!(close(&numbers(&state, "p25")?, &[Some(1.5); 5]));
+    ok(&mut state, "egen p90 = pctile(y), p(90)")?;
+    assert!(close(&numbers(&state, "p90")?, &[Some(30.0); 5]));
+    ok(&mut state, "egen pd = pctile(y)")?;
+    assert!(close(&numbers(&state, "pd")?, &[Some(20.0); 5]));
+    ok(&mut state, "egen gm = median(x), by(g)")?;
+    assert!(close(
+        &numbers(&state, "gm")?,
+        &[Some(3.0), Some(4.0), Some(3.0), Some(4.0), Some(3.0)]
+    ));
+    ok(&mut state, "egen im = median(x) in 1/2")?;
+    assert!(close(
+        &numbers(&state, "im")?,
+        &[Some(1.5), Some(1.5), None, None, None]
+    ));
+    Ok(())
+}
+
+#[test]
+fn percentile_rejects_bad_p() -> TestResult {
+    let mut state = sample()?;
+    assert_eq!(rc(&mut state, "egen a = pctile(x), p(0)"), Some(198));
+    assert_eq!(rc(&mut state, "egen a = pctile(x), p(100)"), Some(198));
+    Ok(())
+}

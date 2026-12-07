@@ -79,3 +79,25 @@ fn log_append_keeps_earlier_content() {
     assert!(log.contains("one") && log.contains("two"), "{log}");
     assert_eq!(log.matches("opened on").count(), 2);
 }
+
+#[test]
+fn prefixed_commands_echo_full_line_and_quiet_do_echoes_nothing() {
+    let body = "clear\nset obs 2\ngenerate x = _n\nlog using t.log, replace text\ncapture drop nosuchvar\nquietly summarize x\ncapture noisily display 1\nlog close\nquietly do inner.do\n";
+    let dir = std::env::temp_dir().join(format!("opendo_echo_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("inner.do"), "display \"inner\"\n").unwrap();
+    let do_file = dir.join("t.do");
+    std::fs::write(&do_file, format!("cd \"{}\"\n{body}", dir.display())).unwrap();
+    let (output, result) = run_do(&do_file);
+    assert_eq!(result, Ok(()));
+    let log = std::fs::read_to_string(dir.join("t.log")).unwrap();
+    for text in [&output, &log] {
+        assert!(
+            text.contains(
+                ". capture drop nosuchvar\n. quietly summarize x\n. capture noisily display 1\n1\n"
+            ),
+            "{text}"
+        );
+    }
+    assert!(!output.contains("inner"), "{output}");
+}

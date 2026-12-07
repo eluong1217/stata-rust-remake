@@ -1,5 +1,7 @@
+use opendo_data::NumericValue;
 use opendo_lang::{Command, Context, StataError};
 
+use crate::display::format_number;
 use crate::moments::{observed, Moments};
 use crate::results::Matrix;
 use crate::select::{option, reject_options, resolve_names, selected_rows};
@@ -70,7 +72,7 @@ impl StataCommand<DataState> for Estpost {
         &self,
         command: &Command,
         state: &mut DataState,
-        _context: Context,
+        context: Context,
     ) -> Result<(), StataError> {
         if command.weight.is_some() {
             return Err(StataError::new(101, "weights not allowed"));
@@ -80,6 +82,7 @@ impl StataCommand<DataState> for Estpost {
             .trim()
             .split_once(char::is_whitespace)
             .unwrap_or((command.arguments.trim(), ""));
+        let is_summarize = subcommand.starts_with('s');
         let matrices = match subcommand {
             "summarize" | "summ" | "su" | "sum" | "summa" | "summar" | "summari" | "summariz" => {
                 reject_options(command, &[])?;
@@ -92,6 +95,9 @@ impl StataCommand<DataState> for Estpost {
             }
             _ => return Err(StataError::new(198, "invalid syntax")),
         };
+        if is_summarize && !context.quiet {
+            print_summary_table(state, &matrices);
+        }
         post(state, subcommand, matrices);
         Ok(())
     }
@@ -105,6 +111,32 @@ fn post(state: &mut DataState, subcommand: &str, matrices: Vec<(String, Matrix)>
     e.macros
         .push(("subcmd".to_string(), subcommand.to_string()));
     e.matrices = matrices;
+}
+
+fn print_summary_table(state: &mut DataState, matrices: &[(String, Matrix)]) {
+    let Some((_, first)) = matrices.first() else {
+        return;
+    };
+    let mut header = format!("{:>12} |", "");
+    for (name, _) in matrices {
+        header.push_str(&format!("{:>10} ", format!("e({name})")));
+    }
+    state.print("");
+    state.print(&header);
+    state.print(&format!(
+        "{}+{}",
+        "-".repeat(13),
+        "-".repeat(11 * matrices.len())
+    ));
+    for (index, variable) in first.col_names.iter().enumerate() {
+        let mut line = format!("{variable:>12} |");
+        for (_, matrix) in matrices {
+            let value = matrix.cells.get(index).copied().unwrap_or(f64::NAN);
+            let text = format_number(NumericValue::from_f64(value), "%9.0g");
+            line.push_str(&format!("{:>10} ", text.trim()));
+        }
+        state.print(&line);
+    }
 }
 
 fn row(names: Vec<String>, cells: Vec<f64>) -> Matrix {
@@ -143,12 +175,13 @@ fn summarize(
 ) -> Result<Vec<(String, Matrix)>, StataError> {
     let columns = moments_of(command, state, text)?;
     let names: Vec<String> = columns.iter().map(|(name, _)| name.clone()).collect();
-    let stats = ["count", "mean", "sd", "min", "max", "sum_w", "sum"];
+    let stats = ["count", "sum_w", "mean", "Var", "sd", "min", "max", "sum"];
     Ok(stats
         .iter()
         .map(|stat| {
             let lookup = match *stat {
                 "sum_w" => "count",
+                "Var" => "var",
                 other => other,
             };
             let cells = columns
@@ -250,4 +283,50 @@ fn tabulate(
         ("pct".to_string(), with_total(percents, 100.0)),
         ("cumpct".to_string(), with_total(cumulative, 100.0)),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use arrow_array::Float64Array;
+    use opendo_data::StorageType;
+
+    use super::*;
+
+    fn run(text: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let mut registry = Registry::new();
+        register_estout(&mut registry);
+        let mut state = DataState::new();
+        state.data.add_variable(
+            "y",
+            StorageType::Double,
+            Arc::new(Float64Array::from(vec![1.0, 2.0, 4.0])),
+        )?;
+        registry.execute(text, &mut state, Context::default())?;
+        Ok(state.output)
+    }
+
+    #[test]
+    fn summarize_prints_table() -> Result<(), Box<dyn std::error::Error>> {
+        let output = run("estpost summarize y")?;
+        let lines: Vec<&str> = output.lines().collect();
+        assert_eq!(lines[0], "");
+        assert_eq!(
+            lines[1],
+            "             |  e(count)   e(sum_w)    e(mean)     e(Var)      e(sd)     e(min)     e(max)     e(sum) "
+        );
+        assert_eq!(lines[2], format!("{}+{}", "-".repeat(13), "-".repeat(88)));
+        assert_eq!(
+            lines[3],
+            "           y |         3          3   2.333333   2.333333   1.527525          1          4          7 "
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn quietly_prints_nothing() -> Result<(), Box<dyn std::error::Error>> {
+        assert_eq!(run("quietly estpost summarize y")?, "");
+        Ok(())
+    }
 }

@@ -65,6 +65,7 @@ pub trait Host {
     fn condition(&mut self, expression: &str, context: Context) -> Result<bool, StataError>;
     fn expand_varlist(&mut self, varlist: &str) -> Result<Vec<String>, StataError>;
     fn return_from_rclass(&mut self) {}
+    fn echo(&mut self, _line: &str) {}
     fn enter_do_file(&mut self) {}
     fn leave_do_file(&mut self) {}
     fn read_file(&mut self, path: &str) -> Result<String, StataError> {
@@ -92,6 +93,7 @@ pub fn run_source<H: Host>(
         host,
         rc: session.rc,
         quiet: false,
+        line: None,
         file: file.to_string(),
         programs: std::mem::take(&mut session.programs),
         ado_path: session.ado_path.clone(),
@@ -114,6 +116,7 @@ pub fn run_command<H: Host>(
         host,
         rc: session.rc,
         quiet: false,
+        line: None,
         file: String::new(),
         programs: std::mem::take(&mut session.programs),
         ado_path: session.ado_path.clone(),
@@ -168,6 +171,7 @@ struct Runner<'h, H> {
     host: &'h mut H,
     rc: i32,
     quiet: bool,
+    line: Option<String>,
     file: String,
     programs: HashMap<String, Arc<Program>>,
     ado_path: Vec<String>,
@@ -217,6 +221,7 @@ impl<H: Host> Runner<'_, H> {
         macros: &mut MacroStore,
         quiet: bool,
     ) -> Result<(), Failure> {
+        self.line = Some(text.to_string());
         let mut quiet = quiet;
         let mut capture = false;
         let mut rest = text.trim();
@@ -276,6 +281,10 @@ impl<H: Host> Runner<'_, H> {
         let args = text.trim_start()[name.len()..].trim();
         if let Some(program) = self.programs.get(name).cloned() {
             return self.call_program(&program, args, macros);
+        }
+        if !self.quiet {
+            let line = self.line.take();
+            self.host.echo(line.as_deref().unwrap_or(text));
         }
         let result = self.host.execute(text, macros, self.context(quiet));
         match result {

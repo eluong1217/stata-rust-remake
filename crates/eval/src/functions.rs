@@ -58,6 +58,8 @@ pub(crate) fn call(name: &str, arguments: Vec<Column>) -> Result<Column, EvalErr
         }
         "min" => extreme(name, arguments, f64::min),
         "max" => extreme(name, arguments, f64::max),
+        "inlist" => in_list(name, arguments),
+        "inrange" => in_range(name, arguments),
         "missing" => any_missing(name, arguments),
         "cond" => cond(name, arguments),
         "substr" => {
@@ -186,6 +188,59 @@ fn extreme(
                 .filter_map(|column| column[row].as_number())
                 .reduce(pick)
                 .map_or_else(system_missing, number)
+        })
+        .collect();
+    Ok(Column::Numeric(rows))
+}
+
+const MAX_NUMERIC_LIST: usize = 255;
+const MAX_STRING_LIST: usize = 9;
+
+fn in_list(name: &str, arguments: Vec<Column>) -> Result<Column, EvalError> {
+    let wrong_count = || EvalError::WrongArgumentCount(name.to_string());
+    let limit = match arguments.first() {
+        Some(Column::Text(_)) => MAX_STRING_LIST,
+        _ => MAX_NUMERIC_LIST,
+    };
+    if arguments.len() < 2 || arguments.len() > limit + 1 {
+        return Err(wrong_count());
+    }
+    if arguments.iter().all(|c| matches!(c, Column::Text(_))) {
+        let columns = arguments
+            .into_iter()
+            .map(texts)
+            .collect::<Result<Vec<_>, _>>()?;
+        let rows = (0..columns[0].len())
+            .map(|row| truth(columns[1..].iter().any(|c| c[row] == columns[0][row])))
+            .collect();
+        return Ok(Column::Numeric(rows));
+    }
+    let columns = arguments
+        .into_iter()
+        .map(numbers)
+        .collect::<Result<Vec<_>, _>>()?;
+    let rows = (0..row_count(&columns))
+        .map(|row| truth(columns[1..].iter().any(|c| c[row] == columns[0][row])))
+        .collect();
+    Ok(Column::Numeric(rows))
+}
+
+fn in_range(name: &str, arguments: Vec<Column>) -> Result<Column, EvalError> {
+    let [z, a, b] = exactly(name, arguments)?;
+    if let (Column::Text(z), Column::Text(a), Column::Text(b)) = (&z, &a, &b) {
+        let rows = (0..z.len())
+            .map(|row| truth(a[row] <= z[row] && z[row] <= b[row]))
+            .collect();
+        return Ok(Column::Numeric(rows));
+    }
+    let (z, a, b) = (numbers(z)?, numbers(a)?, numbers(b)?);
+    let rows = (0..z.len())
+        .map(|row| {
+            let (low, high) = (a[row].as_number(), b[row].as_number());
+            truth(match z[row].as_number() {
+                None => low.is_none() && high.is_none(),
+                Some(z) => low.map_or(true, |low| low <= z) && high.map_or(true, |high| z <= high),
+            })
         })
         .collect();
     Ok(Column::Numeric(rows))

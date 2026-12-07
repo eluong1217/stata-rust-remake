@@ -2,8 +2,8 @@ use opendo_commands::{
     parse_bound, register_ado, register_aggregation, register_conversion, register_describe,
     register_egen, register_estout, register_files, register_generation, register_io,
     register_labels, register_matrix, register_merge, register_porting, register_preserve,
-    register_reshape, register_results, register_sorting, register_statistics, register_structural,
-    DataState, Registry,
+    register_recode, register_reshape, register_results, register_sorting, register_statistics,
+    register_structural, DataState, Registry,
 };
 use opendo_data::Dataset;
 use opendo_eval::{evaluate, Column};
@@ -11,7 +11,7 @@ use opendo_lang::{resolve_varlist, Context, Host, MacroScope, MacroStore, StataE
 
 use crate::{
     register_binary, register_eststo, register_esttab, register_panel, register_postestimation,
-    register_regress,
+    register_regress, register_ttest,
 };
 
 pub fn register_all(registry: &mut Registry<DataState>) {
@@ -31,6 +31,7 @@ pub fn register_all(registry: &mut Registry<DataState>) {
     register_merge(registry);
     register_porting(registry);
     register_preserve(registry);
+    register_recode(registry);
     register_reshape(registry);
     register_results(registry);
     register_regress(registry);
@@ -39,6 +40,7 @@ pub fn register_all(registry: &mut Registry<DataState>) {
     register_postestimation(registry);
     register_eststo(registry);
     register_esttab(registry);
+    register_ttest(registry);
     register_ado(registry);
 }
 
@@ -65,10 +67,6 @@ impl Host for Frontend {
         macros: &mut MacroStore,
         context: Context,
     ) -> Result<(), StataError> {
-        if !context.quiet {
-            let first_line = command.lines().next().unwrap_or("");
-            self.state.print(&format!(". {first_line}"));
-        }
         let (word, rest) = command
             .split_once(char::is_whitespace)
             .unwrap_or((command, ""));
@@ -91,6 +89,11 @@ impl Host for Frontend {
                 result
             }
         }
+    }
+
+    fn echo(&mut self, line: &str) {
+        let first_line = line.lines().next().unwrap_or("");
+        self.state.print(&format!(". {first_line}"));
     }
 
     fn read_file(&mut self, path: &str) -> Result<String, StataError> {

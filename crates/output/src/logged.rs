@@ -74,13 +74,7 @@ impl Host for LoggedFrontend {
         context: Context,
     ) -> Result<(), StataError> {
         let result = match split_word(command) {
-            ("log", args) => {
-                if !context.quiet {
-                    let first_line = command.lines().next().unwrap_or("");
-                    self.frontend.state.print(&format!(". {first_line}"));
-                }
-                self.log_command(args)
-            }
+            ("log", args) => self.log_command(args),
             _ => self.frontend.execute(command, macros, context),
         };
         self.flush();
@@ -97,6 +91,10 @@ impl Host for LoggedFrontend {
 
     fn return_from_rclass(&mut self) {
         self.frontend.return_from_rclass();
+    }
+
+    fn echo(&mut self, line: &str) {
+        self.frontend.echo(line);
     }
 
     fn read_file(&mut self, path: &str) -> Result<String, StataError> {
