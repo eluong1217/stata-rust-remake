@@ -5,7 +5,9 @@ use arrow_array::{Array, Float64Array};
 use opendo_commands::{DataState, Registry, Value};
 use opendo_data::{dataset_from_dta, StorageType};
 use opendo_dta::read_dta;
-use opendo_estimate::{binary_ml, register_binary, register_postestimation, EStore, Link, Vce};
+use opendo_estimate::{
+    binary_ml, register_binary, register_postestimation, EStore, Link, Vce, WeightKind,
+};
 use opendo_lang::Context;
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -59,7 +61,7 @@ fn close(a: f64, b: f64) -> bool {
 fn logit_command_matches_library_fit_and_stores_results() -> TestResult {
     let mut state = state()?;
     run("logit y x", &mut state)?;
-    let fit = binary_ml(&Y, &[X.to_vec()], true, Link::Logit, Vce::Ols)?;
+    let fit = binary_ml(&Y, &[X.to_vec()], true, Link::Logit, None, Vce::Ols)?;
     let e = store(&state)?;
     assert_eq!(e.names, ["x", "_cons"]);
     assert!(close(e.b[0], fit.b[0]) && close(e.v[1][1], fit.v[1][1]));
@@ -80,7 +82,7 @@ fn logit_command_matches_library_fit_and_stores_results() -> TestResult {
 fn probit_robust_and_cluster() -> TestResult {
     let mut state = state()?;
     run("probit y x, vce(robust)", &mut state)?;
-    let robust = binary_ml(&Y, &[X.to_vec()], true, Link::Probit, Vce::Robust)?;
+    let robust = binary_ml(&Y, &[X.to_vec()], true, Link::Probit, None, Vce::Robust)?;
     let e = store(&state)?;
     assert!(close(e.v[0][0], robust.v[0][0]));
     assert_eq!(e.macros["vce"], "robust");
@@ -91,13 +93,43 @@ fn probit_robust_and_cluster() -> TestResult {
     state.output.clear();
     run("probit y x, cluster(g)", &mut state)?;
     let ids: Vec<i64> = G.iter().map(|&g| g as i64).collect();
-    let cluster = binary_ml(&Y, &[X.to_vec()], true, Link::Probit, Vce::Cluster(&ids))?;
+    let cluster = binary_ml(
+        &Y,
+        &[X.to_vec()],
+        true,
+        Link::Probit,
+        None,
+        Vce::Cluster(&ids),
+    )?;
     let e = store(&state)?;
     assert!(close(e.v[0][0], cluster.v[0][0]));
     assert_eq!(e.scalars["N_clust"], 4.0);
     assert!(state
         .output
         .contains("(Std. Err. adjusted for 4 clusters in g)"));
+    Ok(())
+}
+
+#[test]
+fn logit_weights() -> TestResult {
+    let mut state = state()?;
+    run("logit y x [fw=g]", &mut state)?;
+    let weights = Some((WeightKind::Frequency, &G[..]));
+    let fit = binary_ml(&Y, &[X.to_vec()], true, Link::Logit, weights, Vce::Ols)?;
+    let e = store(&state)?;
+    assert_eq!(e.scalars["N"], 30.0);
+    assert!(close(e.v[0][0], fit.v[0][0]) && close(e.scalars["ll"], fit.ll));
+    assert_eq!(e.macros["wtype"], "fweight");
+    assert!(state.output.contains("log likelihood"));
+    state.output.clear();
+    run("probit y x [pw=g]", &mut state)?;
+    let e = store(&state)?;
+    assert_eq!((e.scalars["N"], e.macros["vce"].as_str()), (12.0, "robust"));
+    assert!(state.output.contains("log pseudolikelihood"));
+    let code = |text: &str, state: &mut DataState| run(text, state).map_err(|e| e.rc);
+    assert_eq!(code("logit y x [aw=g]", &mut state), Err(101));
+    assert_eq!(code("logit y x [iw=g]", &mut state), Err(101));
+    assert_eq!(code("logit y x [fw=x]", &mut state), Err(401));
     Ok(())
 }
 

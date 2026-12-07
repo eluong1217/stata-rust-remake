@@ -3,10 +3,14 @@ use std::collections::BTreeMap;
 use opendo_commands::{resolve_names, selected_rows, DataState, Registry, StataCommand};
 use opendo_lang::{Command, Context, StataError};
 
+use crate::binary::{cluster_ids, vce_option, VceChoice};
 use crate::dist::{chi2_upper_tail, f_upper_tail, normal_quantile, normal_two_sided_p};
-use crate::regress::{estimate_error, numeric_column, sample};
+use crate::regress::{estimate_error, numeric_column, sample, weight_choice, weight_word};
 use crate::table::{fit_g, fit_g9, fit_g_width};
-use crate::{coefficient_table, fixed_effects, random_effects, EStore, OlsFit, PanelFit};
+use crate::{
+    coefficient_table, fixed_effects, random_effects, EStore, OlsFit, PanelFit, PanelOptions, Vce,
+    WeightKind,
+};
 
 const PANEL_CHAR: &str = "_TSpanel";
 const TIME_CHAR: &str = "_TStvar";
@@ -28,6 +32,7 @@ struct Options {
     model: Model,
     level: f64,
     absorb: Option<String>,
+    vce: VceChoice,
 }
 
 fn abbrev(name: &str, full: &str, min: usize) -> bool {
@@ -46,6 +51,12 @@ fn parse_options(command: &Command, model: Model) -> Result<Options, StataError>
         model,
         level: 95.0,
         absorb: None,
+        vce: VceChoice::Oim,
+    };
+    let default_vce = if model == Model::Absorb {
+        "ols"
+    } else {
+        "conventional"
     };
     for option in &command.options {
         let name = option.name.as_str();
@@ -58,7 +69,11 @@ fn parse_options(command: &Command, model: Model) -> Result<Options, StataError>
             _ if model == Model::Absorb && abbrev(name, "absorb", 1) => {
                 options.absorb = option.argument.as_deref().map(|a| a.trim().to_string());
             }
-            _ => return Err(StataError::new(198, format!("option {name} not allowed"))),
+            _ => {
+                let argument = option.argument.as_deref().unwrap_or("").trim();
+                options.vce = vce_option(name, argument, default_vce)?
+                    .ok_or_else(|| StataError::new(198, format!("option {name} not allowed")))?;
+            }
         }
     }
     if model == Model::Absorb && options.absorb.as_deref().map_or(true, str::is_empty) {
@@ -166,7 +181,63 @@ struct Prepared {
     depvar: String,
     names: Vec<String>,
     group_var: String,
+    cluster_var: Option<String>,
+    weight: Option<(WeightKind, String)>,
+    robust: bool,
     fit: PanelFit,
+}
+
+fn allowed_weights(model: Model) -> &'static [WeightKind] {
+    match model {
+        Model::Random => &[],
+        Model::Fixed | Model::Absorb => &[
+            WeightKind::Frequency,
+            WeightKind::Analytic,
+            WeightKind::Probability,
+        ],
+    }
+}
+
+fn constant_within(keys: &[f64], values: &[f64]) -> bool {
+    let mut seen: BTreeMap<u64, u64> = BTreeMap::new();
+    keys.iter().zip(values).all(|(key, value)| {
+        let value = (value + 0.0).to_bits();
+        *seen.entry((key + 0.0).to_bits()).or_insert(value) == value
+    })
+}
+
+fn effective_cluster(options: &Options, panel: &str, pweighted: bool) -> Option<String> {
+    match (&options.vce, options.model) {
+        (VceChoice::Cluster(var), _) => Some(var.clone()),
+        (VceChoice::Robust, Model::Fixed | Model::Random) => Some(panel.to_string()),
+        (VceChoice::Oim, Model::Fixed) if pweighted => Some(panel.to_string()),
+        _ => None,
+    }
+}
+
+fn check_within_panels(
+    options: &Options,
+    keys: &[f64],
+    weights: Option<&Vec<f64>>,
+    clusters: Option<&Vec<f64>>,
+    group_var: &str,
+) -> Result<(), StataError> {
+    if options.model == Model::Absorb {
+        return Ok(());
+    }
+    if weights.is_some_and(|w| !constant_within(keys, w)) {
+        return Err(StataError::new(
+            199,
+            format!("weight must be constant within {group_var}"),
+        ));
+    }
+    if clusters.is_some_and(|c| !constant_within(keys, c)) {
+        return Err(StataError::new(
+            498,
+            "panels are not nested within clusters",
+        ));
+    }
+    Ok(())
 }
 
 fn prepare(
@@ -174,9 +245,7 @@ fn prepare(
     state: &DataState,
     options: &Options,
 ) -> Result<Prepared, StataError> {
-    if command.weight.is_some() {
-        return Err(StataError::new(101, "weights not allowed"));
-    }
+    let weight = weight_choice(command, allowed_weights(options.model))?;
     if command.arguments.trim().is_empty() {
         return Err(StataError::new(100, "varlist required"));
     }
@@ -184,18 +253,57 @@ fn prepare(
         Some(text) => single_variable(text, state)?,
         None => panel_variable(state)?,
     };
+    let pweighted = matches!(weight, Some((WeightKind::Probability, _)));
+    let cluster_var = effective_cluster(options, &group_var, pweighted)
+        .map(|text| single_variable(&text, state))
+        .transpose()?;
     let names = resolve_names(&command.arguments, &state.data)?;
     let mut columns = names
         .iter()
         .map(|name| numeric_column(&state.data, name))
         .collect::<Result<Vec<_>, _>>()?;
     columns.push(numeric_column(&state.data, &group_var)?);
+    if let Some(var) = &cluster_var {
+        columns.push(numeric_column(&state.data, var)?);
+    }
+    if let Some((_, exp)) = &weight {
+        columns.push(numeric_column(&state.data, exp)?);
+    }
     let selected = selected_rows(command, &state.data)?;
     let (y, mut x) = sample(&columns, &selected);
+    let weight_values = weight.as_ref().and_then(|_| x.pop());
+    let cluster_values = cluster_var.as_ref().and_then(|_| x.pop());
     let keys = x.pop().unwrap_or_default();
+    check_within_panels(
+        options,
+        &keys,
+        weight_values.as_ref(),
+        cluster_values.as_ref(),
+        &group_var,
+    )?;
+    let ids = cluster_values.as_deref().map(cluster_ids);
+    let robust = options.vce != VceChoice::Oim || pweighted;
+    let vce = match &ids {
+        Some(ids) => Vce::Cluster(ids),
+        None if robust => Vce::Robust,
+        None => Vce::Ols,
+    };
+    let weights = weight
+        .as_ref()
+        .zip(weight_values.as_deref())
+        .map(|((kind, _), values)| (*kind, values));
     let fit = match options.model {
-        Model::Random => random_effects(&y, &x, &keys),
-        Model::Fixed | Model::Absorb => fixed_effects(&y, &x, &keys),
+        Model::Random => random_effects(&y, &x, &keys, vce),
+        Model::Fixed | Model::Absorb => fixed_effects(
+            &y,
+            &x,
+            &keys,
+            &PanelOptions {
+                weights,
+                vce,
+                absorbed_dof: options.model == Model::Absorb,
+            },
+        ),
     }
     .map_err(estimate_error)?;
     let mut coefficient_names = names[1..].to_vec();
@@ -204,6 +312,9 @@ fn prepare(
         depvar: names[0].clone(),
         names: coefficient_names,
         group_var,
+        cluster_var,
+        weight,
+        robust,
         fit,
     })
 }
@@ -359,17 +470,34 @@ fn t_table_lines(p: &Prepared, level: f64) -> Vec<String> {
     lines
 }
 
+fn with_vce_rows(p: &Prepared, mut table: Vec<String>) -> Vec<String> {
+    if p.robust {
+        table.insert(1, format!("{:>12} |               Robust", ""));
+    }
+    if let (Some(var), Some(g)) = (&p.cluster_var, p.fit.n_clust) {
+        table.insert(
+            0,
+            format!(
+                "{:>78}",
+                format!("(Std. Err. adjusted for {g} clusters in {var})")
+            ),
+        );
+    }
+    table
+}
+
 fn xtreg_output(p: &Prepared, options: &Options) -> Vec<String> {
     let mut lines = xt_header(p, options.model);
     lines.push(String::new());
-    if options.model == Model::Fixed {
-        lines.extend(t_table_lines(p, options.level));
+    let table = if options.model == Model::Fixed {
+        t_table_lines(p, options.level)
     } else {
-        lines.extend(z_table(&p.fit, &p.depvar, &p.names, options.level));
-    }
+        z_table(&p.fit, &p.depvar, &p.names, options.level)
+    };
+    lines.extend(with_vce_rows(p, table));
     lines.push(format!("{}+{}", "-".repeat(13), "-".repeat(64)));
     lines.extend(variance_rows(&p.fit));
-    if options.model == Model::Fixed {
+    if options.model == Model::Fixed && !p.robust {
         let fit = &p.fit;
         lines.push(format!(
             "F test that all u_i=0:     F({}, {}) = {:>8.2}               Prob > F = {:.4}",
@@ -401,7 +529,11 @@ fn areg_output(p: &Prepared, options: &Options) -> Vec<String> {
         right("Root MSE", fit_g(fit.sigma_e, 5)),
         String::new(),
     ];
-    lines.extend(t_table_lines(p, options.level));
+    lines.extend(with_vce_rows(p, t_table_lines(p, options.level)));
+    if p.robust {
+        lines.push("-".repeat(78));
+        return lines;
+    }
     lines.push(format!("{}+{}", "-".repeat(13), "-".repeat(64)));
     lines.push(format!(
         "{:>12} |          F({}, {}) = {:>10.3}   {:.3}           ({} categories)",
@@ -486,8 +618,26 @@ fn store(p: &Prepared, model: Model) -> EStore {
         "ivar"
     };
     macros.insert(key.to_string(), p.group_var.clone());
+    let mut scalars = scalars(&values);
+    if p.robust {
+        let vce = if p.cluster_var.is_some() {
+            "cluster"
+        } else {
+            "robust"
+        };
+        macros.insert("vce".into(), vce.into());
+        macros.insert("vcetype".into(), "Robust".into());
+    }
+    if let (Some(var), Some(g)) = (&p.cluster_var, fit.n_clust) {
+        macros.insert("clustvar".into(), var.clone());
+        scalars.insert("N_clust".into(), g as f64);
+    }
+    if let Some((kind, exp)) = &p.weight {
+        macros.insert("wtype".into(), weight_word(*kind).into());
+        macros.insert("wexp".into(), format!("= {exp}"));
+    }
     EStore {
-        scalars: scalars(&values),
+        scalars,
         macros,
         b: fit.b.clone(),
         v: fit.v.clone(),
@@ -526,7 +676,7 @@ impl StataCommand<DataState> for Xtreg {
         5
     }
     fn syntax(&self) -> &'static str {
-        "depvar [indepvars] [if] [in] [, re fe level(#)]"
+        "depvar [indepvars] [if] [in] [weight] [, re fe level(#) vce(robust|cluster clustvar)]"
     }
     fn run(
         &self,
@@ -548,7 +698,7 @@ impl StataCommand<DataState> for Areg {
         4
     }
     fn syntax(&self) -> &'static str {
-        "depvar [indepvars] [if] [in], absorb(varname) [level(#)]"
+        "depvar [indepvars] [if] [in] [weight], absorb(varname) [level(#) vce(robust|cluster clustvar)]"
     }
     fn run(
         &self,

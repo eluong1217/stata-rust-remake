@@ -31,7 +31,7 @@ pub use fverror::FvError;
 pub use fvparse::{parse_terms, Base, Factor, Kind, Term, TsKind, TsOp};
 pub use ml::{binary_ml, BinaryFit, Link};
 pub use ols::{ols, OlsFit};
-pub use panel::{fixed_effects, random_effects, PanelFit};
+pub use panel::{fixed_effects, random_effects, PanelFit, PanelOptions};
 pub use post::register_postestimation;
 pub use regress::register_regress;
 pub use table::coefficient_table;

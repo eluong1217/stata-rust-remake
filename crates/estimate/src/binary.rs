@@ -2,9 +2,9 @@ use opendo_commands::{resolve_names, selected_rows, DataState, Registry, StataCo
 use opendo_lang::{Command, Context, StataError};
 
 use crate::ml::{binary_ml, BinaryFit, Link};
-use crate::regress::{estimate_error, numeric_column, sample};
+use crate::regress::{estimate_error, numeric_column, sample, weight_choice, weight_word};
 use crate::table::{critical_value, estimate_line, fit_g, fit_g9, rule, table_head, NAME_WIDTH};
-use crate::{EStore, Vce};
+use crate::{EStore, Vce, WeightKind};
 
 pub fn register_binary(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Binary(Link::Logit)));
@@ -12,7 +12,7 @@ pub fn register_binary(registry: &mut Registry<DataState>) {
 }
 
 #[derive(Debug, PartialEq)]
-enum VceChoice {
+pub(crate) enum VceChoice {
     Oim,
     Robust,
     Cluster(String),
@@ -24,14 +24,30 @@ struct Options {
     vce: VceChoice,
 }
 
-fn bad_option(name: &str) -> StataError {
+pub(crate) fn bad_option(name: &str) -> StataError {
     StataError::new(198, format!("option {name} not allowed"))
 }
 
-fn parse_vce(argument: &str) -> Result<VceChoice, StataError> {
+pub(crate) fn vce_option(
+    name: &str,
+    argument: &str,
+    default_word: &str,
+) -> Result<Option<VceChoice>, StataError> {
+    if name == "vce" {
+        parse_vce(argument, default_word).map(Some)
+    } else if !name.is_empty() && "robust".starts_with(name) {
+        Ok(Some(VceChoice::Robust))
+    } else if name.len() >= 2 && "cluster".starts_with(name) && !argument.is_empty() {
+        Ok(Some(VceChoice::Cluster(argument.to_string())))
+    } else {
+        Ok(None)
+    }
+}
+
+fn parse_vce(argument: &str, default_word: &str) -> Result<VceChoice, StataError> {
     let words: Vec<&str> = argument.split_whitespace().collect();
     match words.as_slice() {
-        ["oim"] => Ok(VceChoice::Oim),
+        [word] if *word == default_word => Ok(VceChoice::Oim),
         [word] if "robust".starts_with(word) => Ok(VceChoice::Robust),
         [word, var] if word.len() >= 2 && "cluster".starts_with(word) => {
             Ok(VceChoice::Cluster((*var).to_string()))
@@ -60,12 +76,8 @@ fn parse_options(command: &Command) -> Result<Options, StataError> {
                 .ok()
                 .filter(|level| (10.0..=99.99).contains(level))
                 .ok_or_else(|| StataError::new(198, "level() must be between 10 and 99.99"))?;
-        } else if name == "vce" {
-            options.vce = parse_vce(argument)?;
-        } else if !name.is_empty() && "robust".starts_with(name) {
-            options.vce = VceChoice::Robust;
-        } else if name.len() >= 2 && "cluster".starts_with(name) && !argument.is_empty() {
-            options.vce = VceChoice::Cluster(argument.to_string());
+        } else if let Some(vce) = vce_option(name, argument, "oim")? {
+            options.vce = vce;
         } else {
             return Err(bad_option(name));
         }
@@ -73,7 +85,7 @@ fn parse_options(command: &Command) -> Result<Options, StataError> {
     Ok(options)
 }
 
-fn cluster_ids(values: &[f64]) -> Vec<i64> {
+pub(crate) fn cluster_ids(values: &[f64]) -> Vec<i64> {
     let mut unique: Vec<f64> = values.to_vec();
     unique.sort_by(f64::total_cmp);
     unique.dedup();
@@ -260,7 +272,7 @@ impl StataCommand<DataState> for Binary {
         self.name().len()
     }
     fn syntax(&self) -> &'static str {
-        "depvar [indepvars] [if] [in] [, noconstant level(#) vce(oim|robust|cluster clustvar)]"
+        "depvar [indepvars] [if] [in] [weight] [, noconstant level(#) vce(oim|robust|cluster clustvar)]"
     }
     fn run(
         &self,
@@ -268,10 +280,11 @@ impl StataCommand<DataState> for Binary {
         state: &mut DataState,
         context: Context,
     ) -> Result<(), StataError> {
-        if command.weight.is_some() {
-            return Err(StataError::new(101, "weights not allowed"));
+        let weight = weight_choice(command, &[WeightKind::Frequency, WeightKind::Probability])?;
+        let mut options = parse_options(command)?;
+        if matches!(weight, Some((WeightKind::Probability, _))) && options.vce == VceChoice::Oim {
+            options.vce = VceChoice::Robust;
         }
-        let options = parse_options(command)?;
         if command.arguments.trim().is_empty() {
             return Err(StataError::new(100, "varlist required"));
         }
@@ -287,8 +300,16 @@ impl StataCommand<DataState> for Binary {
             };
             columns.push(numeric_column(&state.data, cluster_name)?);
         }
+        if let Some((_, exp)) = &weight {
+            columns.push(numeric_column(&state.data, exp)?);
+        }
         let selected = selected_rows(command, &state.data)?;
         let (y, mut x) = sample(&columns, &selected);
+        let weight_values = weight.as_ref().and_then(|_| x.pop());
+        let weights = weight
+            .as_ref()
+            .zip(weight_values.as_deref())
+            .map(|((kind, _), values)| (*kind, values));
         let ids = match options.vce {
             VceChoice::Cluster(_) => x.pop().map(|values| cluster_ids(&values)),
             _ => None,
@@ -298,7 +319,8 @@ impl StataCommand<DataState> for Binary {
             (VceChoice::Robust, _) => Vce::Robust,
             _ => Vce::Ols,
         };
-        let fit = binary_ml(&y, &x, options.constant, self.0, vce).map_err(estimate_error)?;
+        let fit =
+            binary_ml(&y, &x, options.constant, self.0, weights, vce).map_err(estimate_error)?;
         let mut coefficient_names = names[1..].to_vec();
         if options.constant {
             coefficient_names.push("_cons".to_string());
@@ -322,7 +344,13 @@ impl StataCommand<DataState> for Binary {
             ));
             lines.iter().for_each(|line| state.print(line));
         }
-        let store = estimates(&fit, self.0, &names[0], coefficient_names, &options);
+        let mut store = estimates(&fit, self.0, &names[0], coefficient_names, &options);
+        if let Some((kind, exp)) = &weight {
+            store
+                .macros
+                .insert("wtype".into(), weight_word(*kind).into());
+            store.macros.insert("wexp".into(), format!("= {exp}"));
+        }
         state.estimates = Some(Box::new(store));
         Ok(())
     }
@@ -345,8 +373,11 @@ mod tests {
 
     #[test]
     fn vce_parsing() {
-        assert_eq!(parse_vce("robust"), Ok(VceChoice::Robust));
-        assert_eq!(parse_vce("cl id"), Ok(VceChoice::Cluster("id".into())));
-        assert!(parse_vce("bootstrap").is_err());
+        assert_eq!(parse_vce("robust", "oim"), Ok(VceChoice::Robust));
+        assert_eq!(
+            parse_vce("cl id", "oim"),
+            Ok(VceChoice::Cluster("id".into()))
+        );
+        assert!(parse_vce("bootstrap", "oim").is_err());
     }
 }
