@@ -5,7 +5,7 @@ use opendo_eval::{evaluate, Column};
 use opendo_lang::{parse_expression, Command, Context, StataError};
 
 use crate::display::format_number;
-use crate::select::{data_error, eval_error, reject_options, resolve_names, selected_rows};
+use crate::select::{data_error, eval_error, resolve_names, selected_rows};
 use crate::state::DataState;
 use crate::StataCommand;
 
@@ -160,7 +160,76 @@ fn oneway_lines(cells: &Classified) -> Vec<String> {
     lines
 }
 
-fn twoway_lines(rows: &Classified, columns: &Classified) -> Vec<String> {
+#[derive(Clone, Copy, Default)]
+struct TwowayOptions {
+    row: bool,
+    column: bool,
+    cell: bool,
+    nofreq: bool,
+}
+
+impl TwowayOptions {
+    fn any(self) -> bool {
+        self.row || self.column || self.cell || self.nofreq
+    }
+
+    fn keys(self) -> Vec<&'static str> {
+        let mut keys = Vec::new();
+        if !self.nofreq {
+            keys.push("frequency");
+        }
+        if self.row {
+            keys.push("row percentage");
+        }
+        if self.column {
+            keys.push("column percentage");
+        }
+        if self.cell {
+            keys.push("cell percentage");
+        }
+        keys
+    }
+}
+
+fn key_box(keys: &[&str]) -> Vec<String> {
+    let inner = keys.iter().map(|key| key.len()).max().unwrap_or(0).max(3) + 2;
+    let mut lines = vec![
+        format!("+{}+", "-".repeat(inner)),
+        format!("| {:<width$} |", "Key", width = inner - 2),
+        format!("|{}|", "-".repeat(inner)),
+    ];
+    for key in keys {
+        lines.push(format!("|{key:^inner$}|"));
+    }
+    lines.push(format!("+{}+", "-".repeat(inner)));
+    lines
+}
+
+struct Share {
+    count: usize,
+    row_base: usize,
+    column_base: usize,
+    total: usize,
+}
+
+fn share_lines(share: &Share, options: TwowayOptions) -> Vec<String> {
+    let mut lines = Vec::new();
+    if !options.nofreq {
+        lines.push(share.count.to_string());
+    }
+    if options.row {
+        lines.push(percent(share.count, share.row_base));
+    }
+    if options.column {
+        lines.push(percent(share.count, share.column_base));
+    }
+    if options.cell {
+        lines.push(percent(share.count, share.total));
+    }
+    lines
+}
+
+fn twoway_lines(rows: &Classified, columns: &Classified, options: TwowayOptions) -> Vec<String> {
     let row_categories = distinct(&rows.cells);
     let column_categories = distinct(&columns.cells);
     let mut counts = vec![vec![0usize; column_categories.len()]; row_categories.len()];
@@ -169,6 +238,11 @@ fn twoway_lines(rows: &Classified, columns: &Classified) -> Vec<String> {
             counts[position(&row_categories, row)][position(&column_categories, column)] += 1;
         }
     }
+    let row_totals: Vec<usize> = counts.iter().map(|row| row.iter().sum()).collect();
+    let column_totals: Vec<usize> = (0..column_categories.len())
+        .map(|c| counts.iter().map(|row| row[c]).sum())
+        .collect();
+    let total: usize = row_totals.iter().sum();
     let width = label_width(
         row_categories.iter().map(|c| c.label.len()),
         rows.heading.len(),
@@ -189,39 +263,100 @@ fn twoway_lines(rows: &Classified, columns: &Classified) -> Vec<String> {
             .join(" ");
         format!("{label:>width$} |{body} |{total:>CELL_WIDTH$} ")
     };
+    let stacked = |label: &str, shares: Vec<Share>, total_share: Share| {
+        let cells: Vec<Vec<String>> = shares
+            .iter()
+            .map(|share| share_lines(share, options))
+            .collect();
+        let totals = share_lines(&total_share, options);
+        (0..totals.len())
+            .map(|k| {
+                line(
+                    if k == 0 { label } else { "" },
+                    cells.iter().map(|cell| cell[k].clone()).collect(),
+                    totals[k].clone(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut lines = Vec::new();
+    if options.any() {
+        lines.push(String::new());
+        lines.extend(key_box(&options.keys()));
+    }
     let heading_line = format!(
         "{:>width$} | {:^cell_area$}",
         "",
         columns.heading,
         cell_area = cell_area
     );
-    let mut lines = vec![
-        String::new(),
-        heading_line.trim_end().to_string(),
-        line(
-            &rows.heading,
-            column_categories.iter().map(|c| c.label.clone()).collect(),
-            "Total".to_string(),
-        ),
-        rule.clone(),
-    ];
-    for (category, row) in row_categories.iter().zip(&counts) {
-        lines.push(line(
-            &category.label,
-            row.iter().map(usize::to_string).collect(),
-            row.iter().sum::<usize>().to_string(),
-        ));
+    lines.push(String::new());
+    lines.push(heading_line.trim_end().to_string());
+    lines.push(line(
+        &rows.heading,
+        column_categories.iter().map(|c| c.label.clone()).collect(),
+        "Total".to_string(),
+    ));
+    lines.push(rule.clone());
+    for (r, category) in row_categories.iter().enumerate() {
+        let shares = (0..column_categories.len())
+            .map(|c| Share {
+                count: counts[r][c],
+                row_base: row_totals[r],
+                column_base: column_totals[c],
+                total,
+            })
+            .collect();
+        let total_share = Share {
+            count: row_totals[r],
+            row_base: row_totals[r],
+            column_base: total,
+            total,
+        };
+        lines.extend(stacked(&category.label, shares, total_share));
     }
     lines.push(rule);
-    let column_totals: Vec<usize> = (0..column_categories.len())
-        .map(|c| counts.iter().map(|row| row[c]).sum())
+    let shares = column_totals
+        .iter()
+        .map(|&count| Share {
+            count,
+            row_base: total,
+            column_base: count,
+            total,
+        })
         .collect();
-    lines.push(line(
-        "Total",
-        column_totals.iter().map(usize::to_string).collect(),
-        column_totals.iter().sum::<usize>().to_string(),
-    ));
+    let grand = Share {
+        count: total,
+        row_base: total,
+        column_base: total,
+        total,
+    };
+    lines.extend(stacked("Total", shares, grand));
     lines
+}
+
+fn twoway_options(command: &Command) -> Result<TwowayOptions, StataError> {
+    let mut options = TwowayOptions::default();
+    for option in &command.options {
+        let name = option.name.as_str();
+        let abbreviates =
+            |full: &str, minimum: usize| name.len() >= minimum && full.starts_with(name);
+        if name == "missing" || name == "nolabel" {
+            continue;
+        }
+        if abbreviates("row", 1) {
+            options.row = true;
+        } else if abbreviates("column", 3) {
+            options.column = true;
+        } else if abbreviates("cell", 2) {
+            options.cell = true;
+        } else if abbreviates("nofreq", 3) {
+            options.nofreq = true;
+        } else {
+            return Err(StataError::new(198, format!("option {name} not allowed")));
+        }
+    }
+    Ok(options)
 }
 
 pub struct Tabulate;
@@ -234,7 +369,7 @@ impl StataCommand<DataState> for Tabulate {
         3
     }
     fn syntax(&self) -> &'static str {
-        "varname [varname] [if] [in] [, missing nolabel]"
+        "varname [varname] [if] [in] [, missing nolabel row column cell nofreq]"
     }
     fn run(
         &self,
@@ -242,13 +377,16 @@ impl StataCommand<DataState> for Tabulate {
         state: &mut DataState,
         _context: Context,
     ) -> Result<(), StataError> {
-        reject_options(command, &["missing", "nolabel"])?;
+        let twoway = twoway_options(command)?;
         if command.arguments.trim().is_empty() {
             return Err(StataError::new(100, "varlist required"));
         }
         let names = resolve_names(&command.arguments, &state.data)?;
         if names.len() > 2 {
             return Err(StataError::new(103, "too many variables specified"));
+        }
+        if names.len() == 1 && twoway.any() {
+            return Err(StataError::new(198, "option not allowed with one variable"));
         }
         let selected = selected_rows(command, &state.data)?;
         let has = |name: &str| command.options.iter().any(|option| option.name == name);
@@ -270,7 +408,7 @@ impl StataCommand<DataState> for Tabulate {
             return Err(StataError::new(2000, "no observations"));
         }
         let lines = match &second {
-            Some(second) => twoway_lines(&first, second),
+            Some(second) => twoway_lines(&first, second, twoway),
             None => oneway_lines(&first),
         };
         for line in lines {
