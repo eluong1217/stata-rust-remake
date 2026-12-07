@@ -2834,7 +2834,10 @@ dependencies = [
 name = "opendo-output"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "opendo-commands",
  "opendo-data",
+ "opendo-estimate",
  "opendo-eval",
  "opendo-lang",
  "thiserror 2.0.21",

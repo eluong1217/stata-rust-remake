@@ -7,6 +7,9 @@ description = "opendo output crate"
 
 [dependencies]
 opendo-data = { path = "../data" }
+opendo-commands = { path = "../commands" }
+opendo-estimate = { path = "../estimate" }
 opendo-eval = { path = "../eval" }
 opendo-lang = { path = "../lang" }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 thiserror = "2.0.21"

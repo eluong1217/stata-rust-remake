@@ -1,5 +1,5 @@
-use opendo_estimate::Frontend;
-use opendo_lang::{is_file_command, run_command, run_source, CommandError, Context, Session};
+use opendo_lang::{is_file_command, run_command, run_source, CommandError, Session};
+use opendo_output::LoggedFrontend;
 
 pub struct VariableRow {
     pub name: String,
@@ -41,7 +41,7 @@ pub fn dataset_name_after(line: &str) -> Option<Option<String>> {
 
 #[derive(Default)]
 pub struct Shell {
-    frontend: Frontend,
+    frontend: LoggedFrontend,
     pub results: String,
     pub history: Vec<HistoryEntry>,
     pub dataset_name: Option<String>,
@@ -55,15 +55,12 @@ impl Shell {
         if line.is_empty() {
             return;
         }
-        self.results.push_str(&format!(". {line}\n"));
         let before = self.frontend.state.output.len();
+        self.frontend.state.print(&format!(". {line}"));
         let result = if is_file_command(line) {
             run_command(&mut self.session, line, &mut self.frontend)
         } else {
-            self.frontend
-                .registry
-                .execute(line, &mut self.frontend.state, Context::default())
-                .map_err(CommandError::Command)
+            self.frontend.run_typed(line).map_err(CommandError::Command)
         };
         self.results.push_str(&self.frontend.state.output[before..]);
         let mut rc = 0;
@@ -292,5 +289,24 @@ mod tests {
         let mut shell = Shell::default();
         shell.run("frobnicate");
         assert!(shell.results.contains("r(199);"));
+    }
+
+    #[test]
+    fn typed_log_writes_echo_and_output() {
+        let dir = std::env::temp_dir().join(format!("opendo_gui_log_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut shell = Shell::default();
+        shell.run(&format!("cd \"{}\"", dir.display()));
+        shell.run("log using g.log, replace text");
+        shell.run("display \"hi\"");
+        shell.run("log close");
+        shell.run("display \"later\"");
+        let log = std::fs::read_to_string(dir.join("g.log")).unwrap();
+        assert!(log.contains(". display \"hi\"\nhi\n"), "{log}");
+        assert!(log.contains(". log close\n"), "{log}");
+        assert!(
+            !log.contains("later") && !log.contains("log using"),
+            "{log}"
+        );
     }
 }
