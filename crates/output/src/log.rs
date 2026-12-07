@@ -19,8 +19,19 @@ pub struct LogOptions {
 }
 
 impl Log {
-    pub fn open(path: &str, options: &LogOptions, opened_on: &str) -> Result<Log, OutputError> {
+    pub fn open(
+        path: &str,
+        options: &LogOptions,
+        opened_on: &str,
+        directory: Option<&Path>,
+    ) -> Result<Log, OutputError> {
         let path = with_extension(path);
+        let path = match directory {
+            Some(directory) if Path::new(&path).is_relative() => {
+                directory.join(&path).to_string_lossy().into_owned()
+            }
+            _ => path,
+        };
         let io_error = |source| OutputError::Io {
             path: path.clone(),
             source,

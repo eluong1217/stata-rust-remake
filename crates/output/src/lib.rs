@@ -2,11 +2,15 @@ mod display;
 mod error;
 mod format;
 mod log;
+mod logged;
+
+use std::path::PathBuf;
 
 use opendo_data::Dataset;
 
 pub use error::OutputError;
 pub use format::{default_number, format_number, format_text};
+pub use logged::LoggedFrontend;
 
 use display::{render, Scope};
 use log::{Log, LogOptions};
@@ -16,6 +20,7 @@ pub struct Output {
     console: String,
     column: usize,
     log: Option<Log>,
+    directory: Option<PathBuf>,
 }
 
 impl Output {
@@ -49,7 +54,12 @@ impl Output {
             return Err(OutputError::LogOpen);
         }
         let (path, options) = parse_log_using(args)?;
-        self.log = Some(Log::open(&path, &options, opened_on)?);
+        self.log = Some(Log::open(
+            &path,
+            &options,
+            opened_on,
+            self.directory.as_deref(),
+        )?);
         Ok(())
     }
 
@@ -78,7 +88,15 @@ impl Output {
         }
     }
 
-    fn log_command(&mut self, args: &str, now: &str) -> Result<(), OutputError> {
+    pub fn set_directory(&mut self, directory: Option<PathBuf>) {
+        self.directory = directory;
+    }
+
+    pub fn log_is_open(&self) -> bool {
+        self.log.is_some()
+    }
+
+    pub fn log_command(&mut self, args: &str, now: &str) -> Result<(), OutputError> {
         match split_word(args) {
             ("using", rest) => self.log_using(rest, now),
             ("close", "") => self.log_close(now),
@@ -87,7 +105,7 @@ impl Output {
     }
 }
 
-fn split_word(text: &str) -> (&str, &str) {
+pub(crate) fn split_word(text: &str) -> (&str, &str) {
     let text = text.trim_start();
     let end = text.find(char::is_whitespace).unwrap_or(text.len());
     let (word, rest) = text.split_at(end);
@@ -107,7 +125,7 @@ fn parse_log_using(args: &str) -> Result<(String, LogOptions), OutputError> {
     let mut parsed = LogOptions::default();
     for word in options.split_whitespace() {
         match word {
-            "text" => {}
+            "text" | "smcl" => {}
             "replace" => parsed.replace = true,
             "append" => parsed.append = true,
             _ => return Err(OutputError::Syntax),

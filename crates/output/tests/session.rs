@@ -147,7 +147,7 @@ fn log_errors_carry_stata_return_codes() {
     assert_eq!(rc_of(&format!("{using}, replace\nlog close")), None);
     assert_eq!(rc_of(&format!("{using}, append\nlog close")), None);
     assert_eq!(rc_of(&format!("{using}, replace append")), Some(198));
-    assert_eq!(rc_of(&format!("{using}, smcl")), Some(198));
+    assert_eq!(rc_of(&format!("{using}, bogus")), Some(198));
 }
 
 #[test]
