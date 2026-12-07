@@ -1,8 +1,12 @@
-use opendo_commands::{resolve_names, selected_rows, DataState, Registry, StataCommand};
+use opendo_commands::{DataState, Registry, StataCommand};
 use opendo_lang::{Command, Context, StataError};
 
+use crate::fvdisplay::{label_cell, layout, Line};
 use crate::ml::{binary_ml, BinaryFit, Link};
-use crate::regress::{estimate_error, numeric_column, sample, weight_choice, weight_word};
+use crate::regress::{
+    estimate_error, inputs, layout_text, single_variable, weight_choice, weight_word, Inputs,
+    LAYOUT_KEY,
+};
 use crate::table::{critical_value, estimate_line, fit_g, fit_g9, rule, table_head, NAME_WIDTH};
 use crate::{EStore, Vce, WeightKind};
 
@@ -188,13 +192,19 @@ fn coefficient_lines(
     }
     out.extend(head);
     let crit = critical_value(options.level, f64::NAN);
-    for (i, name) in names.iter().enumerate() {
-        let label = format!("{name:>NAME_WIDTH$} |");
-        if fit.omitted[i] {
-            out.push(format!("{label}{:>11}{:>12}", "0", "(omitted)"));
-        } else {
-            let se = fit.v[i][i].sqrt();
-            out.push(estimate_line(&label, fit.b[i], se, f64::NAN, crit));
+    for line in layout(names) {
+        match line {
+            Line::Separator => out.push(label_cell("")),
+            Line::Header(text) => out.push(label_cell(&text)),
+            Line::Row { index: i, label } => {
+                let label = label_cell(&label);
+                if fit.omitted[i] {
+                    out.push(format!("{label}{:>11}{:>12}", "0", "(omitted)"));
+                } else {
+                    let se = fit.v[i][i].sqrt();
+                    out.push(estimate_line(&label, fit.b[i], se, f64::NAN, crit));
+                }
+            }
         }
     }
     out.push(rule());
@@ -288,30 +298,28 @@ impl StataCommand<DataState> for Binary {
         if command.arguments.trim().is_empty() {
             return Err(StataError::new(100, "varlist required"));
         }
-        let names = resolve_names(&command.arguments, &state.data)?;
-        let mut columns = names
-            .iter()
-            .map(|name| numeric_column(&state.data, name))
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut extras = Vec::new();
         if let VceChoice::Cluster(var) = &options.vce {
-            let cluster_name = resolve_names(var, &state.data)?;
-            let [cluster_name] = cluster_name.as_slice() else {
-                return Err(StataError::new(198, "too many variables specified"));
-            };
-            columns.push(numeric_column(&state.data, cluster_name)?);
+            extras.push(single_variable(state, var)?);
         }
-        if let Some((_, exp)) = &weight {
-            columns.push(numeric_column(&state.data, exp)?);
-        }
-        let selected = selected_rows(command, &state.data)?;
-        let (y, mut x) = sample(&columns, &selected);
-        let weight_values = weight.as_ref().and_then(|_| x.pop());
+        extras.extend(weight.as_ref().map(|(_, exp)| exp.clone()));
+        let (
+            Inputs {
+                depvar,
+                y,
+                x,
+                names: mut coefficient_names,
+                layout,
+            },
+            mut extra_columns,
+        ) = inputs(command, state, &extras)?;
+        let weight_values = weight.as_ref().and_then(|_| extra_columns.pop());
         let weights = weight
             .as_ref()
             .zip(weight_values.as_deref())
             .map(|((kind, _), values)| (*kind, values));
         let ids = match options.vce {
-            VceChoice::Cluster(_) => x.pop().map(|values| cluster_ids(&values)),
+            VceChoice::Cluster(_) => extra_columns.pop().map(|values| cluster_ids(&values)),
             _ => None,
         };
         let vce = match (&options.vce, &ids) {
@@ -321,7 +329,6 @@ impl StataCommand<DataState> for Binary {
         };
         let fit =
             binary_ml(&y, &x, options.constant, self.0, weights, vce).map_err(estimate_error)?;
-        let mut coefficient_names = names[1..].to_vec();
         if options.constant {
             coefficient_names.push("_cons".to_string());
         }
@@ -338,13 +345,17 @@ impl StataCommand<DataState> for Binary {
             lines.push(String::new());
             lines.extend(coefficient_lines(
                 &fit,
-                &names[0],
+                &depvar,
                 &coefficient_names,
                 &options,
             ));
             lines.iter().for_each(|line| state.print(line));
         }
-        let mut store = estimates(&fit, self.0, &names[0], coefficient_names, &options);
+        let mut store = estimates(&fit, self.0, &depvar, coefficient_names, &options);
+        store.macros.insert(
+            LAYOUT_KEY.to_string(),
+            layout_text(layout, options.constant),
+        );
         if let Some((kind, exp)) = &weight {
             store
                 .macros
