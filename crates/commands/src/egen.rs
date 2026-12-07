@@ -122,6 +122,45 @@ fn standard_deviation(values: &[f64]) -> Option<f64> {
     Some((squares / (values.len() - 1) as f64).sqrt())
 }
 
+fn percentile(values: &[f64], p: f64) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let position = p / 100.0 * sorted.len() as f64;
+    let whole = position.floor();
+    if position == whole {
+        let below = sorted[(whole as usize).saturating_sub(1)];
+        let above = sorted[(whole as usize).min(sorted.len() - 1)];
+        Some((below + above) / 2.0)
+    } else {
+        Some(sorted[whole as usize])
+    }
+}
+
+fn number_option(command: &Command, name: &str, default: f64) -> Result<f64, StataError> {
+    match option(command, name) {
+        None => Ok(default),
+        Some(argument) => argument
+            .as_deref()
+            .and_then(|text| text.trim().parse::<f64>().ok())
+            .ok_or_else(|| StataError::new(198, format!("option {name}() invalid"))),
+    }
+}
+
+fn percentile_level(function: &str, command: &Command) -> Result<f64, StataError> {
+    if function == "median" {
+        return Ok(50.0);
+    }
+    let level = number_option(command, "p", 50.0)?;
+    if level > 0.0 && level < 100.0 {
+        Ok(level)
+    } else {
+        Err(StataError::new(198, "p() must be between 0 and 100"))
+    }
+}
+
 type Summary = fn(&[f64]) -> Option<f64>;
 
 fn summary(name: &str) -> Option<Summary> {
@@ -147,16 +186,44 @@ fn default_type(function: &str) -> StorageType {
 fn summarize(
     function: &str,
     argument: &str,
+    command: &Command,
     state: &DataState,
     by: &[String],
     selected: &[bool],
 ) -> Result<Values, StataError> {
-    let apply = summary(function).ok_or_else(|| unknown_function(function))?;
+    let level = match function {
+        "pctile" | "median" => Some(percentile_level(function, command)?),
+        _ => None,
+    };
+    let standardize = function == "std";
+    let target_mean = number_option(command, "mean", 0.0)?;
+    let target_sd = number_option(command, "std", 1.0)?;
+    let apply: Summary = if level.is_some() || standardize {
+        mean
+    } else {
+        summary(function).ok_or_else(|| unknown_function(function))?
+    };
     let source = numbers(state, argument)?;
     let mut result = vec![None; selected.len()];
     for group in groups(state, by, selected)? {
         let present: Vec<f64> = group.iter().filter_map(|&row| source[row]).collect();
-        let value = apply(&present);
+        if standardize {
+            let center = mean(&present);
+            let spread = standard_deviation(&present);
+            for row in group {
+                result[row] = match (source[row], center, spread) {
+                    (Some(x), Some(c), Some(sd)) if sd > 0.0 => {
+                        Some((x - c) / sd * target_sd + target_mean)
+                    }
+                    _ => None,
+                };
+            }
+            continue;
+        }
+        let value = match level {
+            Some(p) => percentile(&present, p),
+            None => apply(&present),
+        };
         for row in group {
             result[row] = value;
         }
@@ -259,6 +326,7 @@ fn to_column(values: &Values) -> Column {
 fn compute(
     function: &str,
     argument: &str,
+    command: &Command,
     state: &DataState,
     by: &[String],
     selected: &[bool],
@@ -279,7 +347,7 @@ fn compute(
             let names = resolve_names(argument, &state.data)?;
             across_row(function, state, &names, selected, include_missing)
         }
-        _ => summarize(function, argument, state, by, selected),
+        _ => summarize(function, argument, command, state, by, selected),
     }
 }
 
@@ -301,7 +369,7 @@ impl StataCommand<DataState> for Egen {
         state: &mut DataState,
         context: Context,
     ) -> Result<(), StataError> {
-        reject_options(command, &["by", "missing"])?;
+        reject_options(command, &["by", "missing", "mean", "std", "p"])?;
         let words: Vec<&str> = command.arguments.split_whitespace().collect();
         let (declared, name) = match words.as_slice() {
             [name] => (None, *name),
@@ -331,7 +399,15 @@ impl StataCommand<DataState> for Egen {
         prepare_by_prefix(command, &by, state)?;
         let selected = selected_rows(command, &state.data)?;
         let include_missing = option(command, "missing").is_some();
-        let values = compute(function, argument, state, &by, &selected, include_missing)?;
+        let values = compute(
+            function,
+            argument,
+            command,
+            state,
+            &by,
+            &selected,
+            include_missing,
+        )?;
         let storage = declared.unwrap_or_else(|| default_type(function));
         if storage.is_string() {
             return Err(type_mismatch());

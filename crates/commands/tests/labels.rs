@@ -161,3 +161,29 @@ fn saved_dta_keeps_labels_notes_and_formats() -> TestResult {
     assert_eq!(state.data.variable("x")?.notes(), ["x note"]);
     Ok(())
 }
+
+fn label_text(state: &DataState, name: &str, value: i32) -> String {
+    state.data.value_labels()[name][&value].clone()
+}
+
+#[test]
+fn numlabel_add_remove_and_mask() -> TestResult {
+    let mut state = state("numlabel")?;
+    run(&mut state, "label define yn 0 no 1 yes")?;
+    run(&mut state, "label define other 2 maybe")?;
+    run(&mut state, "numlabel yn, add")?;
+    assert_eq!(label_text(&state, "yn", 1), "1. yes");
+    assert_eq!(label_text(&state, "other", 2), "maybe");
+    run(&mut state, "numlabel yn, add")?;
+    assert_eq!(label_text(&state, "yn", 1), "1. yes");
+    run(&mut state, "numlabel yn, remove")?;
+    assert_eq!(label_text(&state, "yn", 1), "yes");
+    run(&mut state, "numlabel, add mask(\"#) \")")?;
+    assert_eq!(label_text(&state, "yn", 0), "0) no");
+    assert_eq!(label_text(&state, "other", 2), "2) maybe");
+    run(&mut state, "numlabel _all, remove mask(\"#) \")")?;
+    assert_eq!(label_text(&state, "other", 2), "maybe");
+    assert_eq!(rc(&mut state, "numlabel nolbl, add"), Some(111));
+    assert_eq!(rc(&mut state, "numlabel yn"), Some(198));
+    Ok(())
+}
