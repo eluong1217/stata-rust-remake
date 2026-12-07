@@ -4,7 +4,7 @@ use crate::moments::{observed, stat_text, Moments};
 use crate::select::{option, reject_options, resolve_names, selected_rows};
 use crate::state::DataState;
 use crate::summarize::{column_values, names_or_all};
-use crate::tabulate::{classify, distinct, position, Classified};
+use crate::tabulate::{classify, Classified};
 use crate::StataCommand;
 
 const CELL_WIDTH: usize = 10;
@@ -319,18 +319,14 @@ fn membership(group: Option<&Classified>, selected: &[bool]) -> Vec<(String, Vec
     let Some(group) = group else {
         return vec![(String::new(), vec![true; kept.len()])];
     };
-    let categories = distinct(&group.cells);
-    let mut groups: Vec<(String, Vec<bool>)> = categories
+    let mut groups: Vec<(String, Vec<bool>)> = group
+        .categories
         .iter()
         .enumerate()
         .map(|(index, category)| {
             let mask = kept
                 .iter()
-                .map(|&row| {
-                    group.cells[row]
-                        .as_ref()
-                        .is_some_and(|cell| position(&categories, cell) == index)
-                })
+                .map(|&row| group.cells[row] == Some(index))
                 .collect();
             (category.label.clone(), mask)
         })

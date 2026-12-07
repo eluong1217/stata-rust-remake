@@ -3,8 +3,9 @@ use std::io::Cursor;
 use std::path::Path;
 
 use opendo_dta::{
-    read_dta, write_dta, ByteOrder, Characteristic, DtaError, DtaFile, Missing, Release, Value,
-    ValueLabelTable, VarType, Variable,
+    read_dta, read_dta_with, write_dta, write_dta_with, ByteOrder, CellSink, CellSource,
+    Characteristic, DtaError, DtaFile, Metadata, Missing, Release, Value, ValueLabelTable, VarType,
+    Variable,
 };
 
 const RELEASES: [Release; 3] = [Release::V117, Release::V118, Release::V119];
@@ -339,5 +340,55 @@ fn regenerate_corpus_inputs() {
     for (dta, dir) in corpus_cases() {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("input.dta"), written(&dta)).unwrap();
+    }
+}
+
+#[derive(Default)]
+struct Collector(Vec<Vec<Value>>);
+
+impl CellSink for Collector {
+    type Error = DtaError;
+
+    fn begin(&mut self, metadata: &Metadata, _capacity: usize) -> Result<(), DtaError> {
+        self.0 = vec![Vec::new(); metadata.header.observation_count as usize];
+        Ok(())
+    }
+
+    fn cell(&mut self, row: usize, _column: usize, value: Value) -> Result<(), DtaError> {
+        self.0[row].push(value);
+        Ok(())
+    }
+}
+
+struct Cells(Vec<Vec<Value>>);
+
+impl CellSource for Cells {
+    fn observations(&self) -> usize {
+        self.0.len()
+    }
+
+    fn row_width(&self, row: usize) -> usize {
+        self.0[row].len()
+    }
+
+    fn cell(&self, row: usize, column: usize) -> Value {
+        self.0[row][column].clone()
+    }
+}
+
+#[test]
+fn streaming_read_and_write_match_the_row_api() {
+    for release in RELEASES {
+        for order in ORDERS {
+            let source = sample(release, order);
+            let bytes = written(&source);
+            let mut collector = Collector::default();
+            let header = read_dta_with(&mut Cursor::new(&bytes), &mut collector).unwrap();
+            assert_eq!(collector.0, source.rows, "{release:?} {order:?}");
+            assert!(header.rows.is_empty());
+            let mut streamed = Vec::new();
+            write_dta_with(&mut streamed, &header, &Cells(collector.0)).unwrap();
+            assert_eq!(streamed, bytes, "{release:?} {order:?}");
+        }
     }
 }

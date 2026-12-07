@@ -54,9 +54,18 @@ pub fn read_data<R: Read>(
     reader: &mut R,
     metadata: &Metadata,
 ) -> Result<Vec<Vec<Value>>, DtaError> {
+    let observations = begin_data(reader, metadata)?;
+    let mut rows = Vec::new();
+    for _ in 0..observations {
+        rows.push(read_row(reader, metadata)?);
+    }
+    end_data(reader, metadata)?;
+    Ok(rows)
+}
+
+pub(crate) fn begin_data<R: Read>(reader: &mut R, metadata: &Metadata) -> Result<u64, DtaError> {
     let order = metadata.header.byte_order;
-    let tagged = metadata.header.release.layout() == Layout::Tagged;
-    if tagged {
+    if metadata.header.release.layout() == Layout::Tagged {
         skip_characteristics(reader, order)?;
         expect_tag(reader, "<data>")?;
     } else {
@@ -66,14 +75,48 @@ pub fn read_data<R: Read>(
     if metadata.variables.is_empty() && observations > MAX_ROWS_WITHOUT_VARIABLES {
         return Err(DtaError::ImplausibleObservationCount(observations));
     }
-    let mut rows = Vec::new();
-    for _ in 0..observations {
-        rows.push(read_row(reader, metadata)?);
-    }
-    if tagged {
+    Ok(observations)
+}
+
+pub(crate) fn end_data<R: Read>(reader: &mut R, metadata: &Metadata) -> Result<(), DtaError> {
+    if metadata.header.release.layout() == Layout::Tagged {
         expect_tag(reader, "</data>")?;
     }
-    Ok(rows)
+    Ok(())
+}
+
+pub(crate) fn row_width(metadata: &Metadata) -> u64 {
+    metadata
+        .variables
+        .iter()
+        .map(|variable| match variable.var_type {
+            VarType::Byte => 1,
+            VarType::Int => 2,
+            VarType::Long | VarType::Float => 4,
+            VarType::Double | VarType::StrL => 8,
+            VarType::Str(width) => u64::from(width),
+        })
+        .sum()
+}
+
+pub(crate) fn stream_rows<R: Read, E: From<DtaError>>(
+    reader: &mut R,
+    metadata: &Metadata,
+    observations: u64,
+    mut cell: impl FnMut(usize, usize, Value) -> Result<(), E>,
+) -> Result<(), E> {
+    let order = metadata.header.byte_order;
+    let release = metadata.header.release;
+    let mut buffer = vec![0u8; row_width(metadata) as usize];
+    for row in 0..observations as usize {
+        reader.read_exact(&mut buffer).map_err(DtaError::from)?;
+        let mut cursor = buffer.as_slice();
+        for (column, variable) in metadata.variables.iter().enumerate() {
+            let value = read_value(&mut cursor, variable.var_type, order, release)?;
+            cell(row, column, value)?;
+        }
+    }
+    Ok(())
 }
 
 fn skip_characteristics<R: Read>(reader: &mut R, order: ByteOrder) -> Result<(), DtaError> {

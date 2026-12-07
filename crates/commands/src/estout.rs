@@ -8,7 +8,7 @@ use crate::select::{option, reject_options, resolve_names, selected_rows};
 use crate::state::DataState;
 use crate::summarize::column_values;
 use crate::tabstat::{requested_statistics, statistic};
-use crate::tabulate::{classify, distinct, position};
+use crate::tabulate::classify;
 use crate::{Registry, StataCommand};
 
 const NATIVE_PACKAGES: [&str; 1] = ["estout"];
@@ -259,10 +259,10 @@ fn tabulate(
     };
     let selected = selected_rows(command, &state.data)?;
     let cells = classify(&state.data, name, &selected, false, false)?;
-    let categories = distinct(&cells.cells);
+    let categories = &cells.categories;
     let mut counts = vec![0.0; categories.len()];
-    for cell in cells.cells.iter().flatten() {
-        counts[position(&categories, cell)] += 1.0;
+    for &code in cells.cells.iter().flatten() {
+        counts[code] += 1.0;
     }
     let total: f64 = counts.iter().sum();
     let percents: Vec<f64> = counts.iter().map(|c| 100.0 * c / total).collect();

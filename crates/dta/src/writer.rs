@@ -61,17 +61,65 @@ struct Output {
     map: [u64; MAP_ENTRY_COUNT],
 }
 
+pub trait CellSource {
+    fn observations(&self) -> usize;
+
+    fn row_width(&self, row: usize) -> usize;
+
+    fn cell(&self, row: usize, column: usize) -> Value;
+}
+
+struct Rows<'a>(&'a [Vec<Value>]);
+
+impl CellSource for Rows<'_> {
+    fn observations(&self) -> usize {
+        self.0.len()
+    }
+
+    fn row_width(&self, row: usize) -> usize {
+        self.0[row].len()
+    }
+
+    fn cell(&self, row: usize, column: usize) -> Value {
+        self.0[row][column].clone()
+    }
+}
+
 pub fn write_dta<W: Write>(writer: &mut W, dta: &DtaFile) -> Result<(), DtaError> {
-    writer.write_all(&encode_dta(dta)?)?;
+    write_dta_with(writer, dta, &Rows(&dta.rows))
+}
+
+pub fn write_dta_with<W: Write>(
+    writer: &mut W,
+    dta: &DtaFile,
+    source: &dyn CellSource,
+) -> Result<(), DtaError> {
+    writer.write_all(&encode_dta(dta, source)?)?;
     Ok(())
 }
 
-fn encode_dta(dta: &DtaFile) -> Result<Vec<u8>, DtaError> {
+fn encode_dta(dta: &DtaFile, source: &dyn CellSource) -> Result<Vec<u8>, DtaError> {
     if !matches!(dta.release, Release::V117 | Release::V118 | Release::V119) {
         return Err(DtaError::UnsupportedWriteRelease(dta.release.number()));
     }
+    let row_bytes: usize = dta
+        .variables
+        .iter()
+        .map(|v| match v.var_type {
+            VarType::Byte => 1,
+            VarType::Int => 2,
+            VarType::Long | VarType::Float => 4,
+            VarType::Double | VarType::StrL => 8,
+            VarType::Str(width) => usize::from(width),
+        })
+        .sum();
     let mut out = Output {
-        bytes: Vec::new(),
+        bytes: Vec::with_capacity(
+            source
+                .observations()
+                .saturating_mul(row_bytes)
+                .saturating_add(1 << 16),
+        ),
         order: dta.byte_order,
         release: dta.release,
         widths: widths(dta.release),
@@ -79,7 +127,7 @@ fn encode_dta(dta: &DtaFile) -> Result<Vec<u8>, DtaError> {
     };
     out.mark(0);
     out.tag("<stata_dta>");
-    out.header(dta)?;
+    out.header(dta, source.observations())?;
     out.mark(1);
     out.tag("<map>");
     let map_at = out.bytes.len();
@@ -98,7 +146,7 @@ fn encode_dta(dta: &DtaFile) -> Result<Vec<u8>, DtaError> {
     })?;
     out.section(8, "characteristics", |out| out.characteristics(dta))?;
     let mut strls = Vec::new();
-    out.section(9, "data", |out| out.data(dta, &mut strls))?;
+    out.section(9, "data", |out| out.data(dta, source, &mut strls))?;
     out.section(10, "strls", |out| {
         strls.iter().for_each(|block| out.strl(block));
         Ok(())
@@ -140,8 +188,10 @@ impl Output {
     }
 
     fn put(&mut self, big_endian: &[u8]) {
-        let encoded = self.encode(big_endian);
-        self.bytes.extend(encoded);
+        match self.order {
+            ByteOrder::Msf => self.bytes.extend_from_slice(big_endian),
+            ByteOrder::Lsf => self.bytes.extend(big_endian.iter().rev()),
+        }
     }
 
     fn tag(&mut self, tag: &str) {
@@ -213,7 +263,7 @@ impl Output {
         })
     }
 
-    fn header(&mut self, dta: &DtaFile) -> Result<(), DtaError> {
+    fn header(&mut self, dta: &DtaFile, observations: usize) -> Result<(), DtaError> {
         let variables = dta.variables.len();
         self.tag("<header><release>");
         self.tag(&dta.release.number().to_string());
@@ -239,11 +289,11 @@ impl Output {
         self.tag("</K><N>");
         match self.release {
             Release::V117 => self.put(
-                &u32::try_from(dta.rows.len())
-                    .map_err(|_| DtaError::TooManyObservations(dta.rows.len()))?
+                &u32::try_from(observations)
+                    .map_err(|_| DtaError::TooManyObservations(observations))?
                     .to_be_bytes(),
             ),
-            _ => self.put(&(dta.rows.len() as u64).to_be_bytes()),
+            _ => self.put(&(observations as u64).to_be_bytes()),
         }
         self.tag("</N><label>");
         let label = self.text_bytes(&dta.dataset_label)?;
@@ -325,15 +375,22 @@ impl Output {
         Ok(())
     }
 
-    fn data(&mut self, dta: &DtaFile, strls: &mut Vec<StrLBlock>) -> Result<(), DtaError> {
-        for (observation, row) in dta.rows.iter().enumerate() {
-            if row.len() != dta.variables.len() {
+    fn data(
+        &mut self,
+        dta: &DtaFile,
+        source: &dyn CellSource,
+        strls: &mut Vec<StrLBlock>,
+    ) -> Result<(), DtaError> {
+        for observation in 0..source.observations() {
+            let width = source.row_width(observation);
+            if width != dta.variables.len() {
                 return Err(DtaError::RowWidth {
                     observation,
-                    found: row.len(),
+                    found: width,
                 });
             }
-            for (column, (variable, value)) in dta.variables.iter().zip(row).enumerate() {
+            for (column, variable) in dta.variables.iter().enumerate() {
+                let value = &source.cell(observation, column);
                 let invalid = || DtaError::InvalidCell {
                     variable: variable.name.clone(),
                     observation,

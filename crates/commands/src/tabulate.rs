@@ -1,4 +1,6 @@
 use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::hash::Hash;
 
 use opendo_data::{Dataset, NumericValue};
 use opendo_eval::{evaluate, Column};
@@ -47,7 +49,45 @@ fn numeric_category(value: NumericValue, label: Option<&str>) -> Category {
 
 pub(crate) struct Classified {
     pub(crate) heading: String,
-    pub(crate) cells: Vec<Option<Category>>,
+    pub(crate) categories: Vec<Category>,
+    pub(crate) cells: Vec<Option<usize>>,
+}
+
+struct Interner<K> {
+    seen: HashMap<K, usize>,
+    categories: Vec<Category>,
+}
+
+impl<K: Hash + Eq> Interner<K> {
+    fn new() -> Self {
+        Interner {
+            seen: HashMap::new(),
+            categories: Vec::new(),
+        }
+    }
+
+    fn code(&mut self, key: K, make: impl FnOnce() -> Category) -> usize {
+        *self.seen.entry(key).or_insert_with(|| {
+            self.categories.push(make());
+            self.categories.len() - 1
+        })
+    }
+
+    fn finish(self, mut cells: Vec<Option<usize>>) -> (Vec<Category>, Vec<Option<usize>>) {
+        let mut order: Vec<usize> = (0..self.categories.len()).collect();
+        order.sort_by(|&a, &b| self.categories[a].compare(&self.categories[b]));
+        let mut rank = vec![0; order.len()];
+        for (new, &old) in order.iter().enumerate() {
+            rank[old] = new;
+        }
+        cells
+            .iter_mut()
+            .flatten()
+            .for_each(|code| *code = rank[*code]);
+        let mut slots: Vec<Option<Category>> = self.categories.into_iter().map(Some).collect();
+        let sorted = order.iter().filter_map(|&old| slots[old].take()).collect();
+        (sorted, cells)
+    }
 }
 
 pub(crate) fn classify(
@@ -68,49 +108,51 @@ pub(crate) fn classify(
         .filter(|_| use_labels)
         .and_then(|label| data.value_labels().get(label));
     let expr = parse_expression(name).map_err(|error| StataError::new(198, error.to_string()))?;
-    let cells = match evaluate(&expr, data).map_err(eval_error)? {
-        Column::Numeric(values) => values
-            .into_iter()
-            .zip(selected)
-            .map(|(value, &keep)| {
-                if !keep || (value.is_missing() && !keep_missing) {
-                    return None;
-                }
-                let label = value
-                    .as_number()
-                    .filter(|number| number.fract() == 0.0)
-                    .and_then(|number| table?.get(&(number as i32)))
-                    .map(String::as_str);
-                Some(numeric_category(value, label))
-            })
-            .collect(),
-        Column::Text(values) => values
-            .into_iter()
-            .zip(selected)
-            .map(|(value, &keep)| {
-                (keep && (keep_missing || !value.is_empty())).then(|| Category {
-                    order: 0.0,
-                    label: value.clone(),
-                    text: value,
+    let (categories, cells) = match evaluate(&expr, data).map_err(eval_error)? {
+        Column::Numeric(values) => {
+            let mut interner = Interner::new();
+            let cells = values
+                .into_iter()
+                .zip(selected)
+                .map(|(value, &keep)| {
+                    if !keep || (value.is_missing() && !keep_missing) {
+                        return None;
+                    }
+                    Some(interner.code(value, || {
+                        let label = value
+                            .as_number()
+                            .filter(|number| number.fract() == 0.0)
+                            .and_then(|number| table?.get(&(number as i32)))
+                            .map(String::as_str);
+                        numeric_category(value, label)
+                    }))
                 })
-            })
-            .collect(),
+                .collect();
+            interner.finish(cells)
+        }
+        Column::Text(values) => {
+            let mut interner = Interner::new();
+            let cells = values
+                .into_iter()
+                .zip(selected)
+                .map(|(value, &keep)| {
+                    (keep && (keep_missing || !value.is_empty())).then(|| {
+                        interner.code(value.clone(), || Category {
+                            order: 0.0,
+                            label: value.clone(),
+                            text: value,
+                        })
+                    })
+                })
+                .collect();
+            interner.finish(cells)
+        }
     };
-    Ok(Classified { heading, cells })
-}
-
-pub(crate) fn distinct(cells: &[Option<Category>]) -> Vec<Category> {
-    let mut found: Vec<Category> = cells.iter().flatten().cloned().collect();
-    found.sort_by(Category::compare);
-    found.dedup_by(|a, b| a.compare(b) == Ordering::Equal);
-    found
-}
-
-pub(crate) fn position(categories: &[Category], cell: &Category) -> usize {
-    categories
-        .iter()
-        .position(|candidate| candidate.compare(cell) == Ordering::Equal)
-        .unwrap_or(0)
+    Ok(Classified {
+        heading,
+        categories,
+        cells,
+    })
 }
 
 fn percent(part: usize, total: usize) -> String {
@@ -122,10 +164,10 @@ fn label_width(labels: impl Iterator<Item = usize>, heading: usize, minimum: usi
 }
 
 fn oneway_lines(cells: &Classified) -> Vec<String> {
-    let categories = distinct(&cells.cells);
+    let categories = &cells.categories;
     let mut counts = vec![0usize; categories.len()];
-    for cell in cells.cells.iter().flatten() {
-        counts[position(&categories, cell)] += 1;
+    for &code in cells.cells.iter().flatten() {
+        counts[code] += 1;
     }
     let total: usize = counts.iter().sum();
     let width = label_width(
@@ -231,12 +273,12 @@ fn share_lines(share: &Share, options: TwowayOptions) -> Vec<String> {
 }
 
 fn twoway_lines(rows: &Classified, columns: &Classified, options: TwowayOptions) -> Vec<String> {
-    let row_categories = distinct(&rows.cells);
-    let column_categories = distinct(&columns.cells);
+    let row_categories = &rows.categories;
+    let column_categories = &columns.categories;
     let mut counts = vec![vec![0usize; column_categories.len()]; row_categories.len()];
     for (row, column) in rows.cells.iter().zip(&columns.cells) {
         if let (Some(row), Some(column)) = (row, column) {
-            counts[position(&row_categories, row)][position(&column_categories, column)] += 1;
+            counts[*row][*column] += 1;
         }
     }
     let row_totals: Vec<usize> = counts.iter().map(|row| row.iter().sum()).collect();

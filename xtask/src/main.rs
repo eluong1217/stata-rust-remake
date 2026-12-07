@@ -1,3 +1,4 @@
+mod bench;
 mod corpus;
 mod frequency;
 mod layers;
@@ -22,6 +23,16 @@ fn main() -> ExitCode {
             let args: Vec<String> = std::env::args().skip(2).collect();
             ExitCode::from(corpus::run(&args) as u8)
         }
+        Some("bench") => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            match bench::run(&args, &workspace_root()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Some("scorecard") => {
             let args: Vec<String> = std::env::args().skip(2).collect();
             ExitCode::from(scorecard::run(&args) as u8)
@@ -31,7 +42,7 @@ fn main() -> ExitCode {
             ExitCode::from(frequency::run(&args) as u8)
         }
         _ => {
-            eprintln!("usage: cargo xtask <check-layers|corpus|frequency|scorecard>");
+            eprintln!("usage: cargo xtask <bench|check-layers|corpus|frequency|scorecard>");
             ExitCode::from(2)
         }
     }

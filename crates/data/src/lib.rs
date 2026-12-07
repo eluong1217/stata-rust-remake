@@ -13,7 +13,7 @@ mod variable;
 
 pub use csv_io::{dataset_from_cells, read_csv, read_delimited, write_csv, write_delimited};
 pub use dataset::Dataset;
-pub use dta_bridge::{dataset_from_dta, dataset_to_dta};
+pub use dta_bridge::{dataset_from_dta, dataset_to_dta, read_dataset_dta, write_dataset_dta};
 pub use error::DataError;
 pub use frames::{FrameError, Frames, DEFAULT_FRAME};
 pub use io_error::IoError;

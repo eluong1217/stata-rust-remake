@@ -5,7 +5,7 @@ use opendo_lang::{Command, StataError};
 use crate::display::format_number;
 use crate::moments::Moments;
 use crate::support::{check_options, column, find_option, option_text};
-use crate::tabulate::{classify, distinct, position, Category, Classified};
+use crate::tabulate::{classify, Category, Classified};
 
 const ONEWAY_LABEL_WIDTH: usize = 11;
 const ONEWAY_CELL_WIDTH: usize = 11;
@@ -97,13 +97,7 @@ fn summary_values(data: &Dataset, name: &str) -> Result<(Vec<Option<f64>>, Strin
 }
 
 fn indices(classified: &Classified) -> (Vec<Category>, Vec<Option<usize>>) {
-    let categories = distinct(&classified.cells);
-    let cells = classified
-        .cells
-        .iter()
-        .map(|cell| cell.as_ref().map(|c| position(&categories, c)))
-        .collect();
-    (categories, cells)
+    (classified.categories.clone(), classified.cells.clone())
 }
 
 fn rows_where(cells: &[Option<usize>], wanted: Option<usize>) -> Vec<usize> {

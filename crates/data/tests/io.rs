@@ -163,3 +163,28 @@ fn parquet_round_trips() {
     assert!(numbers(&again, "flag")[0].is_missing());
     assert_eq!(numbers(&again, "price")[0].as_number(), Some(1.5));
 }
+
+#[test]
+fn streaming_dataset_io_matches_row_based_io() {
+    for path in corpus_dta_files() {
+        let bytes = fs::read(&path).expect("corpus file");
+        let Ok(original) = read_dta(&mut Cursor::new(&bytes)) else {
+            continue;
+        };
+        let Ok(expected) = dataset_from_dta(&original) else {
+            continue;
+        };
+        let (streamed, timestamp) =
+            opendo_data::read_dataset_dta(&mut Cursor::new(&bytes)).expect("stream read");
+        assert_eq!(timestamp, original.timestamp, "{path:?}");
+        let release = original.release;
+        let rows = dataset_to_dta(&expected, release).expect("rows");
+        assert_eq!(dataset_to_dta(&streamed, release).expect("rows"), rows);
+        let mut row_bytes = Vec::new();
+        let mut stream_bytes = Vec::new();
+        let row_result = write_dta(&mut row_bytes, &rows);
+        let stream_result = opendo_data::write_dataset_dta(&mut stream_bytes, &streamed, release);
+        assert_eq!(row_result.is_ok(), stream_result.is_ok(), "{path:?}");
+        assert_eq!(row_bytes, stream_bytes, "{path:?}");
+    }
+}

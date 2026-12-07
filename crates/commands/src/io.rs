@@ -2,8 +2,8 @@ use std::fs;
 use std::io::{BufReader, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use opendo_data::{dataset_from_dta, dataset_to_dta, Dataset};
-use opendo_dta::{read_dta, write_dta, Release};
+use opendo_data::{read_dataset_dta, write_dataset_dta, Dataset};
+use opendo_dta::Release;
 use opendo_lang::{parse_command, Command, Context, StataError};
 
 use crate::select::{
@@ -43,9 +43,7 @@ pub(crate) fn read_dataset(path: &Path, name: &str) -> Result<(Dataset, String),
         _ => StataError::new(603, format!("file {name} could not be opened")),
     })?;
     let not_stata = || StataError::new(610, format!("file {name} not Stata format"));
-    let dta = read_dta(&mut BufReader::new(file)).map_err(|_| not_stata())?;
-    let data = dataset_from_dta(&dta).map_err(|_| not_stata())?;
-    Ok((data, dta.timestamp))
+    read_dataset_dta(&mut BufReader::with_capacity(1 << 20, file)).map_err(|_| not_stata())
 }
 
 pub(crate) fn options_text(command: &Command) -> &str {
@@ -181,11 +179,18 @@ impl StataCommand<DataState> for Save {
         if path.exists() && !replace {
             return Err(StataError::new(602, format!("file {name} already exists")));
         }
-        let dta = dataset_to_dta(&state.data, Release::V117).map_err(data_error_io)?;
-        let mut bytes = Vec::new();
-        write_dta(&mut bytes, &dta).map_err(|error| StataError::new(198, error.to_string()))?;
-        fs::write(&path, bytes)
-            .map_err(|_| StataError::new(603, format!("file {name} could not be opened")))?;
+        let not_opened = || StataError::new(603, format!("file {name} could not be opened"));
+        let partial = path.with_extension("dta.partial");
+        let mut file = fs::File::create(&partial).map_err(|_| not_opened())?;
+        let written = write_dataset_dta(&mut file, &state.data, Release::V117);
+        drop(file);
+        let finished = written
+            .map_err(data_error_io)
+            .and_then(|()| fs::rename(&partial, &path).map_err(|_| not_opened()));
+        if finished.is_err() {
+            let _ = fs::remove_file(&partial);
+        }
+        finished?;
         state.changed = false;
         state.source = Some(name.clone());
         state.timestamp.clear();

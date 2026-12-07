@@ -38,3 +38,5 @@ to every reader, which must return errors and never panic. The libFuzzer target 
 workspace, needs nightly): `cargo +nightly fuzz run read_dta -- -max_total_time=600`.
 
 Format 117 output (what Stata 13 reads) stores names in 33 bytes, formats in 49, labels in 81, a 4-byte observation count and a 1-byte dataset label length. Text is Latin-1, so characters above U+00FF return `DtaError::UnencodableText`, and `str#` is limited to 244 bytes. Run `cargo test -p opendo-dta --test writer regenerate_corpus_inputs -- --ignored` to rebuild the `dta_writer_*` inputs.
+
+`read_dta_with` streams cells into a `CellSink` without building rows, and `write_dta_with` pulls cells from a `CellSource`; `read_dta` and `write_dta` keep the row-based API.

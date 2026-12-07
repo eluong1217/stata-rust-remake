@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use arrow_array::types::{Float32Type, Float64Type, Int16Type, Int32Type, Int8Type};
 use arrow_array::{Array, ArrayRef, ArrowPrimitiveType, PrimitiveArray};
-use arrow_buffer::{NullBuffer, ScalarBuffer};
+use arrow_buffer::{BooleanBufferBuilder, NullBuffer, ScalarBuffer};
 use thiserror::Error;
 
 use crate::storage::StorageType;
@@ -336,34 +336,104 @@ pub fn numeric_array(
     storage_type: StorageType,
     values: &[NumericValue],
 ) -> Result<ArrayRef, MissingError> {
-    match storage_type {
-        StorageType::Byte => encode::<Int8Type>(storage_type, values, encode_byte),
-        StorageType::Int => encode::<Int16Type>(storage_type, values, encode_int),
-        StorageType::Long => encode::<Int32Type>(storage_type, values, encode_long),
-        StorageType::Float => encode::<Float32Type>(storage_type, values, encode_float),
-        StorageType::Double => encode::<Float64Type>(storage_type, values, encode_double),
-        StorageType::Str(_) | StorageType::StrL => Err(MissingError::NotNumeric(storage_type)),
+    let mut builder = NumericBuilder::new(storage_type, values.len())?;
+    for &value in values {
+        builder.push(value)?;
+    }
+    Ok(builder.finish())
+}
+
+pub struct TypedBuilder<T: ArrowPrimitiveType> {
+    slots: Vec<T::Native>,
+    validity: BooleanBufferBuilder,
+    storage_type: StorageType,
+    encode_one: fn(NumericValue) -> Option<T::Native>,
+}
+
+impl<T: ArrowPrimitiveType> TypedBuilder<T> {
+    fn new(
+        storage_type: StorageType,
+        capacity: usize,
+        encode_one: fn(NumericValue) -> Option<T::Native>,
+    ) -> Self {
+        TypedBuilder {
+            slots: Vec::with_capacity(capacity),
+            validity: BooleanBufferBuilder::new(capacity),
+            storage_type,
+            encode_one,
+        }
+    }
+
+    fn push(&mut self, value: NumericValue) -> Result<(), MissingError> {
+        let slot = (self.encode_one)(value).ok_or(MissingError::NotRepresentable {
+            value,
+            storage_type: self.storage_type,
+        })?;
+        self.slots.push(slot);
+        self.validity.append(!value.is_missing());
+        Ok(())
+    }
+
+    fn finish(mut self) -> ArrayRef {
+        let nulls = NullBuffer::new(self.validity.finish());
+        Arc::new(PrimitiveArray::<T>::new(
+            ScalarBuffer::from(self.slots),
+            Some(nulls),
+        ))
     }
 }
 
-fn encode<T: ArrowPrimitiveType>(
-    storage_type: StorageType,
-    values: &[NumericValue],
-    encode_one: fn(NumericValue) -> Option<T::Native>,
-) -> Result<ArrayRef, MissingError> {
-    let slots = values
-        .iter()
-        .map(|&value| {
-            encode_one(value).ok_or(MissingError::NotRepresentable {
-                value,
-                storage_type,
-            })
+pub enum NumericBuilder {
+    Byte(TypedBuilder<Int8Type>),
+    Int(TypedBuilder<Int16Type>),
+    Long(TypedBuilder<Int32Type>),
+    Float(TypedBuilder<Float32Type>),
+    Double(TypedBuilder<Float64Type>),
+}
+
+impl NumericBuilder {
+    pub fn new(storage_type: StorageType, capacity: usize) -> Result<Self, MissingError> {
+        Ok(match storage_type {
+            StorageType::Byte => {
+                NumericBuilder::Byte(TypedBuilder::new(storage_type, capacity, encode_byte))
+            }
+            StorageType::Int => {
+                NumericBuilder::Int(TypedBuilder::new(storage_type, capacity, encode_int))
+            }
+            StorageType::Long => {
+                NumericBuilder::Long(TypedBuilder::new(storage_type, capacity, encode_long))
+            }
+            StorageType::Float => {
+                NumericBuilder::Float(TypedBuilder::new(storage_type, capacity, encode_float))
+            }
+            StorageType::Double => {
+                NumericBuilder::Double(TypedBuilder::new(storage_type, capacity, encode_double))
+            }
+            StorageType::Str(_) | StorageType::StrL => {
+                return Err(MissingError::NotNumeric(storage_type))
+            }
         })
-        .collect::<Result<Vec<_>, _>>()?;
-    let validity: Vec<bool> = values.iter().map(|value| !value.is_missing()).collect();
-    let array =
-        PrimitiveArray::<T>::new(ScalarBuffer::from(slots), Some(NullBuffer::from(validity)));
-    Ok(Arc::new(array))
+    }
+
+    pub fn push(&mut self, value: NumericValue) -> Result<(), MissingError> {
+        match self {
+            NumericBuilder::Byte(builder) => builder.push(value),
+            NumericBuilder::Int(builder) => builder.push(value),
+            NumericBuilder::Long(builder) => builder.push(value),
+            NumericBuilder::Float(builder) => builder.push(value),
+            NumericBuilder::Double(builder) => builder.push(value),
+        }
+    }
+
+    pub fn finish(self) -> ArrayRef {
+        match self {
+            NumericBuilder::Byte(builder) => builder.finish(),
+            NumericBuilder::Int(builder) => builder.finish(),
+            NumericBuilder::Long(builder) => builder.finish(),
+            NumericBuilder::Float(builder) => builder.finish(),
+            NumericBuilder::Double(builder) => builder.finish(),
+        }
+    }
 }
 
 fn encode_integer<N: TryFrom<i64>>(
