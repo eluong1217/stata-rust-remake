@@ -129,19 +129,21 @@ fn tabulate_summarize_oneway_shows_group_statistics() -> TestResult {
     let lines = run(&mut state, "tabulate g, sum(x)")?;
     assert_eq!(
         lines[3],
-        "          1 |          1.5    .7071068           2"
+        "          1 |         1.5   .70710678           2"
     );
     assert_eq!(
         lines[4],
-        "          2 |     4.333333    1.527525           3"
+        "          2 |   4.3333333   1.5275252           3"
     );
     assert_eq!(
         lines[6],
-        "      Total |          3.2    1.923538           5"
+        "      Total |         3.2   1.9235384           5"
     );
     let means = run(&mut state, "tabulate g, summarize(x) means")?;
-    assert_eq!(means[1], "          g |         Mean");
-    assert!(means[3].ends_with("1.5"));
+    assert_eq!(means[0], "            | Summary of");
+    assert_eq!(means[1], "            |      x");
+    assert_eq!(means[2], "          g |        Mean");
+    assert!(means[4].ends_with("1.5"));
     Ok(())
 }
 
@@ -163,7 +165,7 @@ fn tabulate_summarize_excludes_missing_values_of_the_variable() -> TestResult {
         ])),
     )?;
     let lines = run(&mut state, "tabulate g, summarize(x) means obs")?;
-    assert_eq!(lines[3], "          1 |            3           2");
+    assert_eq!(lines[3], "          1 |           3           2");
     Ok(())
 }
 
@@ -171,14 +173,8 @@ fn tabulate_summarize_excludes_missing_values_of_the_variable() -> TestResult {
 fn tabulate_summarize_twoway_has_total_row_and_column() -> TestResult {
     let mut state = state()?;
     let lines = run(&mut state, "tabulate g s, summarize(x) means")?;
-    assert_eq!(
-        lines[2],
-        "          g |           a          b |       Total"
-    );
-    assert_eq!(
-        lines[7],
-        "      Total |    2.666667          4 |         3.2"
-    );
+    assert_eq!(lines[2], "         g |         a          b |     Total");
+    assert_eq!(lines[8], "     Total | 2.6666667          4 |       3.2");
     assert_eq!(failure(&mut state, "tabulate g, summarize(s)"), 109);
     Ok(())
 }

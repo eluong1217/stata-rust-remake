@@ -85,20 +85,12 @@ fn ranges_min_max_and_lists_map_as_documented() -> TestResult {
 #[test]
 fn missing_and_else_rules() -> TestResult {
     let mut state = sample()?;
-    ok(
-        &mut state,
-        "recode x (1 = 0) (missing = 99) (else = 7), gen(y)",
-    )?;
     assert_eq!(
-        numbers(&state, "y")?,
-        [
-            Some(0.0),
-            Some(7.0),
-            Some(7.0),
-            Some(7.0),
-            Some(7.0),
-            Some(99.0)
-        ]
+        run(
+            &mut state,
+            "recode x (1 = 0) (missing = 99) (else = 7), gen(y)"
+        ),
+        Err(198)
     );
     ok(&mut state, "recode x (. = 5) (* = 6), gen(z)")?;
     assert_eq!(numbers(&state, "z")?[5], Some(5.0));

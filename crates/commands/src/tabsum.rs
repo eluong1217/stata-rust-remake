@@ -7,8 +7,11 @@ use crate::moments::Moments;
 use crate::support::{check_options, column, find_option, option_text};
 use crate::tabulate::{classify, distinct, position, Category, Classified};
 
-const LABEL_WIDTH: usize = 11;
-const CELL_WIDTH: usize = 12;
+const ONEWAY_LABEL_WIDTH: usize = 11;
+const ONEWAY_CELL_WIDTH: usize = 11;
+const TWOWAY_LABEL_WIDTH: usize = 10;
+const TWOWAY_CELL_WIDTH: usize = 10;
+const TWOWAY_TITLE_AREA: usize = 75;
 
 pub(crate) const OPTIONS: [(&str, usize); 7] = [
     ("summarize", 3),
@@ -61,7 +64,7 @@ fn number_text(value: Option<f64>) -> String {
     value.map_or_else(
         || ".".to_string(),
         |v| {
-            format_number(NumericValue::from_f64(v), "%9.0g")
+            format_number(NumericValue::from_f64(v), "%10.0g")
                 .trim()
                 .to_string()
         },
@@ -74,6 +77,7 @@ fn stat_text(stat: Stat, rows: &[usize], values: &[Option<f64>]) -> String {
         Stat::Freq => rows.len().to_string(),
         Stat::Obs => observed.len().to_string(),
         _ if observed.is_empty() => ".".to_string(),
+        Stat::Standard if observed.len() == 1 => "0".to_string(),
         Stat::Mean => number_text(Some(Moments::new(observed).mean)),
         Stat::Standard => number_text(Moments::new(observed).std_dev()),
     }
@@ -111,13 +115,17 @@ fn rows_where(cells: &[Option<usize>], wanted: Option<usize>) -> Vec<usize> {
         .collect()
 }
 
-fn label_width(categories: &[Category], heading: &str) -> usize {
+fn label_width(categories: &[Category], heading: &str, minimum: usize) -> usize {
     categories
         .iter()
         .map(|c| c.label.len())
-        .chain([heading.len(), LABEL_WIDTH])
+        .chain([heading.len(), minimum])
         .max()
-        .unwrap_or(LABEL_WIDTH)
+        .unwrap_or(minimum)
+}
+
+fn centered(prefix: &str, text: &str, area: usize) -> String {
+    format!("{prefix}{text:^area$}").trim_end().to_string()
 }
 
 fn oneway(
@@ -127,34 +135,42 @@ fn oneway(
     stats: &[Stat],
 ) -> Vec<String> {
     let (categories, cells) = indices(first);
-    let width = label_width(&categories, &first.heading);
-    let span = CELL_WIDTH * stats.len();
-    let rule = format!("{}+{}", "-".repeat(width + 1), "-".repeat(span + 1));
+    let width = label_width(&categories, &first.heading, ONEWAY_LABEL_WIDTH);
+    let span = (ONEWAY_CELL_WIDTH + 1) * stats.len();
+    let rule = format!("{}+{}", "-".repeat(width + 1), "-".repeat(span));
+    let blank = format!("{:width$} |", "");
     let title = format!("Summary of {heading}");
-    let mut lines = vec![
-        format!("{:>width$} | {:^span$}", "", title),
-        format!(
-            "{:>width$} | {}",
-            first.heading,
-            stats
-                .iter()
-                .map(|s| format!("{:>CELL_WIDTH$}", s.heading()))
-                .collect::<String>()
-        ),
-        rule.clone(),
-    ];
-    let row_line = |label: &str, rows: &[usize]| {
-        let body: String = stats
+    let mut lines = if title.len() + 2 > span + 1 {
+        vec![
+            centered(&blank, "Summary of", span + 1),
+            centered(&blank, heading, span + 1),
+        ]
+    } else {
+        vec![centered(&blank, &title, span + 1)]
+    };
+    let row_line = |label: &str, texts: Vec<String>| {
+        let body: String = texts
             .iter()
-            .map(|&s| format!("{:>CELL_WIDTH$}", stat_text(s, rows, values)))
+            .map(|text| format!(" {text:>ONEWAY_CELL_WIDTH$}"))
             .collect();
-        format!("{label:>width$} | {body}")
+        format!("{label:>width$} |{body}")
+    };
+    lines.push(row_line(
+        &first.heading,
+        stats.iter().map(|s| s.heading().to_string()).collect(),
+    ));
+    lines.push(rule.clone());
+    let stat_line = |label: &str, rows: &[usize]| {
+        row_line(
+            label,
+            stats.iter().map(|&s| stat_text(s, rows, values)).collect(),
+        )
     };
     for (index, category) in categories.iter().enumerate() {
-        lines.push(row_line(&category.label, &rows_where(&cells, Some(index))));
+        lines.push(stat_line(&category.label, &rows_where(&cells, Some(index))));
     }
     lines.push(rule);
-    lines.push(row_line("Total", &rows_where(&cells, None)));
+    lines.push(stat_line("Total", &rows_where(&cells, None)));
     lines
 }
 
@@ -167,32 +183,34 @@ fn twoway(
 ) -> Vec<String> {
     let (row_categories, row_cells) = indices(first);
     let (column_categories, column_cells) = indices(second);
-    let width = label_width(&row_categories, &first.heading);
+    let width = label_width(&row_categories, &first.heading, TWOWAY_LABEL_WIDTH);
     let cell_width = column_categories
         .iter()
-        .map(|c| c.label.len() + 2)
+        .map(|c| c.label.len())
+        .chain([TWOWAY_CELL_WIDTH])
         .max()
-        .unwrap_or(0)
-        .max(CELL_WIDTH - 1);
-    let body = cell_width * column_categories.len();
+        .unwrap_or(TWOWAY_CELL_WIDTH);
+    let body = (cell_width + 1) * column_categories.len();
     let rule = format!(
         "{}+{}+{}",
         "-".repeat(width + 1),
-        "-".repeat(body + 1),
-        "-".repeat(cell_width + 1)
+        "-".repeat(body),
+        "-".repeat(cell_width)
     );
-    let column_labels: String = column_categories
-        .iter()
-        .map(|c| format!("{:>cell_width$}", c.label))
-        .collect();
+    let line = |label: &str, texts: &[String], total: &str| {
+        let cells: Vec<String> = texts
+            .iter()
+            .map(|text| format!("{text:>cell_width$}"))
+            .collect();
+        format!("{label:>width$} |{} |{total:>cell_width$}", cells.join(" "))
+    };
+    let title = format!("Means, Standard Deviations and Frequencies of {heading}");
+    let column_labels: Vec<String> = column_categories.iter().map(|c| c.label.clone()).collect();
     let mut lines = vec![
-        format!("Means, Standard Deviations and Frequencies of {heading}"),
+        centered("", &title, TWOWAY_TITLE_AREA),
         String::new(),
-        format!("{:>width$} | {:^body$} |", "", second.heading),
-        format!(
-            "{:>width$} | {column_labels} | {:>cell_width$}",
-            first.heading, "Total"
-        ),
+        centered(&format!("{:width$} |", ""), &second.heading, body - 1),
+        line(&first.heading, &column_labels, "Total"),
         rule.clone(),
     ];
     let row_lines = |label: &str, row: Option<usize>| -> Vec<String> {
@@ -213,23 +231,20 @@ fn twoway(
         stats
             .iter()
             .enumerate()
-            .map(|(line, &stat)| {
-                let text: String = cells
+            .map(|(index, &stat)| {
+                let texts: Vec<String> = cells
                     .iter()
-                    .map(|rows| format!("{:>cell_width$}", stat_text(stat, rows, values)))
+                    .map(|rows| stat_text(stat, rows, values))
                     .collect();
-                let name = if line == 0 { label } else { "" };
-                format!(
-                    "{name:>width$} | {text} | {:>cell_width$}",
-                    stat_text(stat, &total, values)
-                )
+                let name = if index == 0 { label } else { "" };
+                line(name, &texts, &stat_text(stat, &total, values))
             })
             .collect()
     };
     for (index, category) in row_categories.iter().enumerate() {
         lines.extend(row_lines(&category.label, Some(index)));
+        lines.push(rule.clone());
     }
-    lines.push(rule);
     lines.extend(row_lines("Total", None));
     lines
 }
@@ -246,6 +261,12 @@ pub(crate) fn summarize_lines(
     let keep_missing = find_option(command, "missing", 1).is_some();
     let use_labels = find_option(command, "nolabel", 3).is_none();
     let stats = wanted_stats(command);
+    let selected: Vec<bool> = selected
+        .iter()
+        .zip(&values)
+        .map(|(&keep, value)| keep && value.is_some())
+        .collect();
+    let selected = selected.as_slice();
     let first = classify(data, &names[0], selected, keep_missing, use_labels)?;
     Ok(match names.get(1) {
         Some(name) => {

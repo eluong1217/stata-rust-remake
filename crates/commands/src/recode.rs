@@ -149,6 +149,16 @@ fn split_rules(text: &str) -> Result<(&str, Vec<Rule>), StataError> {
     if open.is_some() {
         return Err(invalid_syntax());
     }
+    let uses =
+        |wanted: fn(&Matcher) -> bool| rules.iter().any(|rule| rule.matchers.iter().any(wanted));
+    if uses(|m| matches!(m, Matcher::Else))
+        && uses(|m| matches!(m, Matcher::Missing | Matcher::Nonmissing))
+    {
+        return Err(StataError::new(
+            198,
+            "keywords else/* and missing/nonmissing may not be combined",
+        ));
+    }
     Ok((&text[..start], rules))
 }
 
