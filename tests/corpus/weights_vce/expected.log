@@ -1,1 +1,220 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/weights_vce/expected.log
+  log type:  text
+ opened on:   7 Dec 2026, 00:34:00
+
+. clear
+
+. input id t y x z b fw pw
+
+            id          t          y          x          z          b         fw         pw
+  1. 1 1 3 1 0.5 0 1 1.5
+  2. 1 2 5 2 1 0 1 1.5
+  3. 1 3 6 4 0 1 1 1.5
+  4. 2 1 13 2 2 0 2 0.5
+  5. 2 2 12 4 1 1 2 0.5
+  6. 2 3 15 3 1 1 2 0.5
+  7. 2 4 14 5 0 0 2 0.5
+  8. 3 1 4 6 3 1 3 2
+  9. 3 2 7 5 4 1 3 2
+ 10. 4 1 21 8 2 1 1 1
+ 11. 4 2 19 7 1 0 1 1
+ 12. 4 3 24 9 3 1 1 1
+ 13. 4 4 22 6 2 0 1 1
+ 14. 4 5 25 10 4 1 1 1
+ 15. 5 1 9 3 1 0 2 3
+ 16. 5 2 8 2 2 1 2 3
+ 17. 5 3 12 5 0 0 2 3
+ 18. 5 4 10 4 3 1 2 3
+ 19. end
+
+. save input, replace
+file input.dta saved
+
+. logit b x [fw=fw]
+
+Iteration 0:   log likelihood =  -20.19035  
+Iteration 1:   log likelihood = -19.020261  
+Iteration 2:   log likelihood = -19.013472  
+Iteration 3:   log likelihood = -19.013471  
+
+Logistic regression                               Number of obs   =         30
+                                                  LR chi2(1)      =       2.35
+                                                  Prob > chi2     =     0.1250
+Log likelihood = -19.013471                       Pseudo R2       =     0.0583
+
+------------------------------------------------------------------------------
+           b |      Coef.   Std. Err.      z    P>|z|     [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+           x |   .2961569    .207374     1.43   0.153    -.1102888    .7026025
+       _cons |  -.8917315   .9577205    -0.93   0.352    -2.768829    .9853661
+------------------------------------------------------------------------------
+
+. probit b x [pw=pw]
+
+Iteration 0:   log pseudolikelihood = -18.838215  
+Iteration 1:   log pseudolikelihood = -17.803413  
+Iteration 2:   log pseudolikelihood = -17.801927  
+Iteration 3:   log pseudolikelihood = -17.801927  
+
+Probit regression                                 Number of obs   =         18
+                                                  Wald chi2(1)    =       1.30
+                                                  Prob > chi2     =     0.2540
+Log pseudolikelihood = -17.801927                 Pseudo R2       =     0.0550
+
+------------------------------------------------------------------------------
+             |               Robust
+           b |      Coef.   Std. Err.      z    P>|z|     [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+           x |   .1676527   .1469896     1.14   0.254    -.1204416    .4557469
+       _cons |  -.5636652   .7979275    -0.71   0.480    -2.127574    1.000244
+------------------------------------------------------------------------------
+
+. logit b x [pw=pw], vce(cluster id)
+
+Iteration 0:   log pseudolikelihood = -18.838215  
+Iteration 1:   log pseudolikelihood = -17.825059  
+Iteration 2:   log pseudolikelihood =  -17.82174  
+Iteration 3:   log pseudolikelihood =  -17.82174  
+
+Logistic regression                               Number of obs   =         18
+                                                  Wald chi2(1)    =       1.32
+                                                  Prob > chi2     =     0.2505
+Log pseudolikelihood =  -17.82174                 Pseudo R2       =     0.0540
+
+                                     (Std. Err. adjusted for 5 clusters in id)
+------------------------------------------------------------------------------
+             |               Robust
+           b |      Coef.   Std. Err.      z    P>|z|     [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+           x |   .2658181    .231329     1.15   0.251    -.1875783    .7192145
+       _cons |  -.8883453   .9328259    -0.95   0.341    -2.716651    .9399599
+------------------------------------------------------------------------------
+
+. xtset id t
+       panel variable:  id (unbalanced)
+        time variable:  t, 1 to 5
+                delta:  1 unit
+
+. xtreg y x z, fe vce(robust)
+
+Fixed-effects (within) regression               Number of obs      =        18
+Group variable: id                              Number of groups   =         5
+
+R-sq:  within  = 0.4527                         Obs per group: min =         2
+       between = 0.3520                                        avg =       3.6
+       overall = 0.5199                                        max =         5
+
+                                                F(2,4)             =     28.78
+corr(u_i, Xb)  = 0.4745                         Prob > F           =    0.0042
+
+                                     (Std. Err. adjusted for 5 clusters in id)
+------------------------------------------------------------------------------
+             |               Robust
+           y |      Coef.   Std. Err.      t    P>|t|     [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+           x |   .8192499   .2160064     3.79   0.019     .2195201     1.41898
+           z |    .568911   .5062216     1.12   0.324    -.8365854    1.974407
+       _cons |    7.84404   .6445944    12.17   0.000     6.054359    9.633721
+-------------+----------------------------------------------------------------
+     sigma_u |  6.0377183
+     sigma_e |  1.5081391
+         rho |  .94127111   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+
+. xtreg y x z [aw=pw], fe
+
+Fixed-effects (within) regression               Number of obs      =        18
+Group variable: id                              Number of groups   =         5
+
+R-sq:  within  = 0.5033                         Obs per group: min =         2
+       between = 0.4505                                        avg =       3.6
+       overall = 0.5742                                        max =         5
+
+                                                F(2,11)            =      5.57
+corr(u_i, Xb)  = 0.5280                         Prob > F           =    0.0213
+
+------------------------------------------------------------------------------
+           y |      Coef.   Std. Err.      t    P>|t|     [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+           x |   .9861968   .2960444     3.33   0.007     .3346075    1.637786
+           z |   .2524962   .3681965     0.69   0.507    -.5578989    1.062891
+       _cons |   6.036151   1.573495     3.84   0.003     2.572912    9.499391
+-------------+----------------------------------------------------------------
+     sigma_u |  5.7904529
+     sigma_e |  1.4129735
+         rho |  .94380163   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+F test that all u_i=0:     F(4, 11) =    32.55               Prob > F = 0.0000
+
+. xtreg y x z, re vce(cluster id)
+
+Random-effects GLS regression                   Number of obs      =        18
+Group variable: id                              Number of groups   =         5
+
+R-sq:  within  = 0.4459                         Obs per group: min =         2
+       between = 0.3922                                        avg =       3.6
+       overall = 0.5454                                        max =         5
+
+                                                Wald chi2(2)       =     14.96
+corr(u_i, X)   = 0 (assumed)                    Prob > chi2        =    0.0006
+
+                                     (Std. Err. adjusted for 5 clusters in id)
+------------------------------------------------------------------------------
+             |               Robust
+           y |      Coef.   Std. Err.      z    P>|z|     [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+           x |   .9893326   .2765695     3.58   0.000     .4472663    1.531399
+           z |   .4917078   .4304972     1.14   0.253    -.3520513    1.335467
+       _cons |   5.822326   2.510487     2.32   0.020     .9018617    10.74279
+-------------+----------------------------------------------------------------
+     sigma_u |   3.401124
+     sigma_e |  1.5081391
+         rho |  .83568397   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+
+. areg y x z, absorb(id) vce(robust)
+
+Linear regression, absorbing indicators           Number of obs   =         18
+                                                  F(   2,     11) =       6.02
+                                                  Prob > F        =     0.0171
+                                                  R-squared       =     0.9699
+                                                  Adj R-squared   =     0.9535
+                                                  Root MSE        =     1.5081
+
+------------------------------------------------------------------------------
+             |               Robust
+           y |      Coef.   Std. Err.      t    P>|t|     [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+           x |   .8192499   .2678968     3.06   0.011      .229613    1.408887
+           z |    .568911   .4058277     1.40   0.189    -.3243098    1.462132
+       _cons |    7.84404   1.552133     5.05   0.000     4.427818    11.26026
+-------------+----------------------------------------------------------------
+          id |   absorbed                                       (5 categories)
+
+. areg y x z [fw=fw], absorb(id) vce(cluster id)
+
+Linear regression, absorbing indicators           Number of obs   =         30
+                                                  F(   2,      4) =       8.16
+                                                  Prob > F        =     0.0387
+                                                  R-squared       =     0.9545
+                                                  Adj R-squared   =     0.9427
+                                                  Root MSE        =     1.4429
+
+                                     (Std. Err. adjusted for 5 clusters in id)
+------------------------------------------------------------------------------
+             |               Robust
+           y |      Coef.   Std. Err.      t    P>|t|     [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+           x |   .7476593   .2787722     2.68   0.055    -.0263365    1.521655
+           z |   .4933861   .5852238     0.84   0.447    -1.131456    2.118228
+       _cons |    7.18096   1.064909     6.74   0.003     4.224298    10.13762
+-------------+----------------------------------------------------------------
+          id |   absorbed                                       (5 categories)
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

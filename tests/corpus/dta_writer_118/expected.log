@@ -1,1 +1,13 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/dta_writer_118/expected.log
+  log type:  text
+ opened on:   7 Dec 2026, 00:34:00
+
+. use input, clear
+.dta too modern
+    File input.dta is from a more recent version of Stata.  Type update query to determine whether a free update
+    of Stata is available, and browse http://www.stata.com/ to determine if a new version is available.
+r(610);
+
+end of do-file

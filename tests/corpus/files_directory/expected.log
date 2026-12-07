@@ -1,2 +1,35 @@
-NEEDS_STATA_OUTPUT
-expected.log
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/files_directory/expected.log
+  log type:  text
+ opened on:   7 Dec 2026, 00:34:00
+
+. cd fixture
+/Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/files_directory/fixture
+
+. pwd
+/Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/files_directory/fixture
+
+. ls
+
+total 16
+-rw-r--r--  1 ericluong  staff  11 Dec  7 00:31 a.txt
+-rw-r--r--  1 ericluong  staff   6 Dec  7 00:31 b.txt
+
+. ls *.txt
+
+-rw-r--r--  1 ericluong  staff  11 Dec  7 00:31 a.txt
+-rw-r--r--  1 ericluong  staff   6 Dec  7 00:31 b.txt
+
+. type a.txt
+alpha
+beta
+
+. cd ..
+/Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/files_directory
+
+. capture noisily cd no_such_directory
+unable to change to no_such_directory
+
+. 
+end of do-file
