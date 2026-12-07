@@ -3,13 +3,14 @@ use std::collections::HashMap;
 use opendo_commands::{DataState, Matrix, StataCommand, Value};
 use opendo_lang::{Command, Context, StataError};
 
+use crate::dist::normal_density;
 use crate::dist::normal_two_sided_p;
 use crate::fvdisplay::{label_cell, layout, Line};
 use crate::linear::quadratic;
 use crate::post::{current, install, variable_values};
 use crate::regress::LAYOUT_KEY;
 use crate::table::{critical_value, estimate_line, fit_g9, rule, NAME_WIDTH};
-use crate::EStore;
+use crate::{EStore, Link};
 
 pub(crate) struct Margins;
 
@@ -52,6 +53,7 @@ struct Options {
     atmeans: bool,
     post: bool,
     level: f64,
+    predict: Option<String>,
 }
 
 fn unsupported(text: &str) -> StataError {
@@ -161,35 +163,114 @@ fn set_level(row: &Row, factor: &Factor, level: i64) -> Row {
     row
 }
 
-fn gradient_at(model: &Model, target: &Target, row: &Row) -> Vec<f64> {
-    match target {
-        Target::Continuous(var) => model
-            .columns
-            .iter()
-            .map(|parts| derivative(parts, var, row))
-            .collect(),
-        Target::Level(index, level) => {
-            let factor = &model.factors[*index];
-            let at = set_level(row, factor, *level);
-            let base = set_level(row, factor, factor.base.unwrap_or_default());
-            model
-                .columns
-                .iter()
-                .map(|parts| value(parts, &at) - value(parts, &base))
-                .collect()
+#[derive(Clone, Copy)]
+enum Prediction {
+    Linear,
+    Probability(Link),
+}
+
+impl Prediction {
+    fn value(self, xb: f64) -> f64 {
+        match self {
+            Prediction::Linear => xb,
+            Prediction::Probability(link) => link.probability(xb),
+        }
+    }
+
+    fn slope(self, xb: f64) -> f64 {
+        match self {
+            Prediction::Linear => 1.0,
+            Prediction::Probability(Link::Logit) => {
+                let p = Link::Logit.probability(xb);
+                p * (1.0 - p)
+            }
+            Prediction::Probability(Link::Probit) => normal_density(xb),
+        }
+    }
+
+    fn curvature(self, xb: f64) -> f64 {
+        match self {
+            Prediction::Linear => 0.0,
+            Prediction::Probability(Link::Logit) => {
+                let p = Link::Logit.probability(xb);
+                p * (1.0 - p) * (1.0 - 2.0 * p)
+            }
+            Prediction::Probability(Link::Probit) => -xb * normal_density(xb),
         }
     }
 }
 
-fn weighted_gradient(model: &Model, target: &Target, rows: &[(Row, f64)]) -> Vec<f64> {
+fn index(model: &Model, b: &[f64], row: &Row) -> f64 {
+    model
+        .columns
+        .iter()
+        .zip(b)
+        .map(|(parts, b)| b * value(parts, row))
+        .sum()
+}
+
+fn effect_at(
+    model: &Model,
+    prediction: Prediction,
+    b: &[f64],
+    target: &Target,
+    row: &Row,
+) -> (f64, Vec<f64>) {
+    match target {
+        Target::Continuous(var) => {
+            let xb = index(model, b, row);
+            let d: Vec<f64> = model
+                .columns
+                .iter()
+                .map(|parts| derivative(parts, var, row))
+                .collect();
+            let s: f64 = d.iter().zip(b).map(|(d, b)| d * b).sum();
+            let (slope, curvature) = (prediction.slope(xb), prediction.curvature(xb));
+            let gradient = model
+                .columns
+                .iter()
+                .zip(&d)
+                .map(|(parts, d)| curvature * s * value(parts, row) + slope * d)
+                .collect();
+            (slope * s, gradient)
+        }
+        Target::Level(factor_index, level) => {
+            let factor = &model.factors[*factor_index];
+            let at = set_level(row, factor, *level);
+            let base = set_level(row, factor, factor.base.unwrap_or_default());
+            let (xb_at, xb_base) = (index(model, b, &at), index(model, b, &base));
+            let (slope_at, slope_base) = (prediction.slope(xb_at), prediction.slope(xb_base));
+            let gradient = model
+                .columns
+                .iter()
+                .map(|parts| slope_at * value(parts, &at) - slope_base * value(parts, &base))
+                .collect();
+            (
+                prediction.value(xb_at) - prediction.value(xb_base),
+                gradient,
+            )
+        }
+    }
+}
+
+fn averaged_effect(
+    model: &Model,
+    prediction: Prediction,
+    b: &[f64],
+    target: &Target,
+    rows: &[(Row, f64)],
+) -> (f64, Vec<f64>) {
     let total: f64 = rows.iter().map(|(_, w)| w).sum();
+    let mut effect = 0.0;
     let mut sum = vec![0.0; model.columns.len()];
     for (row, weight) in rows {
-        for (s, g) in sum.iter_mut().zip(gradient_at(model, target, row)) {
+        let (e, gradient) = effect_at(model, prediction, b, target, row);
+        effect += weight * e;
+        for (s, g) in sum.iter_mut().zip(gradient) {
             *s += weight * g;
         }
     }
-    sum.iter().map(|s| s / total).collect()
+    (effect / total, sum.iter().map(|s| s / total).collect())
 }
 
 fn mean_row(rows: &[(Row, f64)]) -> Row {
@@ -296,6 +377,7 @@ fn parse_options(command: &Command) -> Result<Options, StataError> {
         atmeans: false,
         post: false,
         level: 95.0,
+        predict: None,
     };
     for option in &command.options {
         let name = option.name.as_str();
@@ -303,6 +385,7 @@ fn parse_options(command: &Command) -> Result<Options, StataError> {
             "dydx" => options.dydx = option.argument.clone().unwrap_or_default(),
             "atmeans" => options.atmeans = true,
             "post" => options.post = true,
+            "predict" => options.predict = Some(option.argument.clone().unwrap_or_default()),
             _ if name.len() >= 3 && "level".starts_with(name) => {
                 options.level = option
                     .argument
@@ -329,21 +412,55 @@ struct Effects {
 fn effects(
     store: &EStore,
     model: &Model,
+    prediction: Prediction,
     targets: &[(String, Target)],
     rows: &[(Row, f64)],
 ) -> Effects {
-    let gradients: Vec<Vec<f64>> = targets
+    let (b, gradients): (Vec<f64>, Vec<Vec<f64>>) = targets
         .iter()
-        .map(|(_, target)| weighted_gradient(model, target, rows))
-        .collect();
-    let b = gradients
-        .iter()
-        .map(|g| g.iter().zip(&store.b).map(|(g, b)| g * b).sum())
-        .collect();
+        .map(|(_, target)| averaged_effect(model, prediction, &store.b, target, rows))
+        .unzip();
     Effects {
         names: targets.iter().map(|(name, _)| name.clone()).collect(),
         b,
         v: quadratic(&gradients, &store.v),
+    }
+}
+
+fn prediction_of(store: &EStore, requested: Option<&str>) -> Result<Prediction, StataError> {
+    let link = match store.macros.get("cmd").map(String::as_str) {
+        Some("regress") => None,
+        Some("logit") => Some(Link::Logit),
+        Some("probit") => Some(Link::Probit),
+        _ => {
+            return Err(StataError::new(
+                322,
+                "margins is only implemented after regress, logit and probit",
+            ))
+        }
+    };
+    match (requested.map(str::trim), link) {
+        (Some("xb"), _) | (None | Some(""), None) => Ok(Prediction::Linear),
+        (None | Some("" | "pr"), Some(link)) => Ok(Prediction::Probability(link)),
+        (Some(other), _) => Err(StataError::new(
+            198,
+            format!("predict({other}) not allowed"),
+        )),
+    }
+}
+
+fn expression(store: &EStore, prediction: Prediction, requested: Option<&str>) -> String {
+    let depvar = store.macros.get("depvar").map_or("", String::as_str);
+    let binary = matches!(prediction, Prediction::Probability(_));
+    match (prediction, requested.map(str::trim)) {
+        (Prediction::Linear, Some("xb"))
+            if store.macros.get("cmd").map(String::as_str) != Some("regress") =>
+        {
+            "Linear prediction (xb), predict(xb)".to_string()
+        }
+        (Prediction::Linear, _) => "Linear prediction, predict()".to_string(),
+        (_, Some("pr")) if binary => format!("Pr({depvar}), predict(pr)"),
+        _ => format!("Pr({depvar}), predict()"),
     }
 }
 
@@ -354,6 +471,7 @@ fn is_base(name: &str) -> bool {
 
 fn header(
     store: &EStore,
+    expression: &str,
     effects: &Effects,
     atmeans: bool,
     at: &Row,
@@ -365,8 +483,13 @@ fn header(
         "Average marginal effects"
     };
     let n = store.scalars.get("N").copied().unwrap_or(f64::NAN);
-    let vce = match store.macros.get("vcetype").map(String::as_str) {
-        Some(kind) if !kind.is_empty() => kind.to_string(),
+    let vce = match (
+        store.macros.get("vcetype").map(String::as_str),
+        store.macros.get("vce").map(String::as_str),
+    ) {
+        (Some(kind), _) if !kind.is_empty() => kind.to_string(),
+        (_, Some("oim")) => "OIM".to_string(),
+        (_, Some("robust" | "cluster")) => "Robust".to_string(),
         _ => "OLS".to_string(),
     };
     let wrt: Vec<&str> = effects
@@ -379,7 +502,7 @@ fn header(
         format!("{title:<48}Number of obs     ={:>11}", fit_g9(n)),
         format!("Model VCE    : {vce}"),
         String::new(),
-        "Expression   : Linear prediction, predict()".to_string(),
+        format!("Expression   : {expression}"),
         format!("dy/dx w.r.t. : {}", wrt.join(" ")),
     ];
     if atmeans {
@@ -556,7 +679,7 @@ impl StataCommand<DataState> for Margins {
         7
     }
     fn syntax(&self) -> &'static str {
-        ", dydx(varlist|*) [atmeans post level(#)]"
+        ", dydx(varlist|*) [predict(xb|pr) atmeans post level(#)]"
     }
     fn run(
         &self,
@@ -573,23 +696,19 @@ impl StataCommand<DataState> for Margins {
         }
         let options = parse_options(command)?;
         let store = current(state)?.clone();
-        if store.macros.get("cmd").map(String::as_str) != Some("regress") {
-            return Err(StataError::new(
-                322,
-                "margins is only implemented after regress",
-            ));
-        }
+        let prediction = prediction_of(&store, options.predict.as_deref())?;
         let model = model_of(&store)?;
         let targets = targets(&model, &options.dydx)?;
         let rows = sample_rows(state, &store, &model)?;
         let at = mean_row(&rows);
         let effects = if options.atmeans {
-            effects(&store, &model, &targets, &[(at.clone(), 1.0)])
+            effects(&store, &model, prediction, &targets, &[(at.clone(), 1.0)])
         } else {
-            effects(&store, &model, &targets, &rows)
+            effects(&store, &model, prediction, &targets, &rows)
         };
         if !context.quiet {
-            let mut lines = header(&store, &effects, options.atmeans, &at, &model);
+            let expression = expression(&store, prediction, options.predict.as_deref());
+            let mut lines = header(&store, &expression, &effects, options.atmeans, &at, &model);
             lines.push(String::new());
             lines.extend(table(&effects, options.level));
             lines.iter().for_each(|line| state.print(line));
