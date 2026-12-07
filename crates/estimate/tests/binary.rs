@@ -228,3 +228,59 @@ fn logit_probit_corpus_case() -> TestResult {
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
     Ok(())
 }
+
+fn add_dummies(state: &mut DataState, base: f64) -> TestResult {
+    for level in [1.0, 2.0, 3.0, 4.0].into_iter().filter(|&l| l != base) {
+        let mut values: Vec<Option<f64>> = G
+            .iter()
+            .map(|&g| Some(f64::from(u8::from(g == level))))
+            .collect();
+        values.push(Some(f64::from(u8::from(level == 4.0))));
+        state.data.add_variable(
+            &format!("d{level}"),
+            StorageType::Double,
+            Arc::new(Float64Array::from(values)),
+        )?;
+    }
+    Ok(())
+}
+
+#[test]
+fn factor_variables_match_manual_dummies() -> TestResult {
+    for (command, factor, base) in [
+        ("logit", "i.g", 1.0),
+        ("probit", "i.g", 1.0),
+        ("logit", "ib2.g", 2.0),
+    ] {
+        let mut state = state()?;
+        add_dummies(&mut state, base)?;
+        run(&format!("{command} y x {factor}"), &mut state)?;
+        let with_factor = store(&state)?.clone();
+        assert!(state.output.contains("g |"));
+        let dummies: Vec<String> = [1.0, 2.0, 3.0, 4.0]
+            .iter()
+            .filter(|&&l| l != base)
+            .map(|l| format!("d{l}"))
+            .collect();
+        run(&format!("{command} y x {}", dummies.join(" ")), &mut state)?;
+        let manual = store(&state)?;
+        assert_eq!(with_factor.b.len(), manual.b.len());
+        assert!(with_factor
+            .b
+            .iter()
+            .zip(&manual.b)
+            .all(|(a, b)| close(*a, *b)));
+    }
+    Ok(())
+}
+
+#[test]
+fn factor_variables_with_cluster_and_interaction() -> TestResult {
+    let mut state = state()?;
+    run("probit y x i.g, vce(cluster g)", &mut state)?;
+    assert_eq!(store(&state)?.scalars["N_clust"], 4.0);
+    assert_eq!(store(&state)?.names.len(), 5);
+    run("logit y i.g#c.x", &mut state)?;
+    assert!(state.output.contains("g#c.x |"));
+    Ok(())
+}

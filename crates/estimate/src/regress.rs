@@ -224,7 +224,7 @@ fn header(fit: &Summary) -> String {
 
 pub(crate) const LAYOUT_KEY: &str = "_layout";
 
-fn layout_text(mut layout: Vec<String>, constant: bool) -> String {
+pub(crate) fn layout_text(mut layout: Vec<String>, constant: bool) -> String {
     if constant {
         layout.push("_cons".to_string());
     }
@@ -233,12 +233,12 @@ fn layout_text(mut layout: Vec<String>, constant: bool) -> String {
 
 const DEPVAR_KEY: &str = "y sample";
 
-struct Inputs {
-    depvar: String,
-    y: Vec<f64>,
-    x: Vec<Vec<f64>>,
-    names: Vec<String>,
-    layout: Vec<String>,
+pub(crate) struct Inputs {
+    pub(crate) depvar: String,
+    pub(crate) y: Vec<f64>,
+    pub(crate) x: Vec<Vec<f64>>,
+    pub(crate) names: Vec<String>,
+    pub(crate) layout: Vec<String>,
 }
 
 fn nan_filled(column: Vec<Option<f64>>) -> Vec<f64> {
@@ -352,7 +352,7 @@ fn plain_inputs(
     Ok((inputs, extra_columns))
 }
 
-fn inputs(
+pub(crate) fn inputs(
     command: &Command,
     state: &DataState,
     extras: &[String],
@@ -436,7 +436,7 @@ impl StataCommand<DataState> for Regress {
     }
 }
 
-fn single_variable(state: &DataState, text: &str) -> Result<String, StataError> {
+pub(crate) fn single_variable(state: &DataState, text: &str) -> Result<String, StataError> {
     match resolve_names(text, &state.data)?.as_slice() {
         [name] => Ok(name.clone()),
         _ => Err(StataError::new(198, "too many variables specified")),
