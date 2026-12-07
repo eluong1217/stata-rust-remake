@@ -180,3 +180,64 @@ fn summarize_matches_stata_corpus_log() -> TestResult {
     assert_eq!(checked, 3);
     Ok(())
 }
+
+fn table_rows(lines: &[String]) -> Vec<Vec<String>> {
+    lines
+        .iter()
+        .skip_while(|line| !line.trim_end().ends_with("Total"))
+        .skip(1)
+        .filter(|line| !line.starts_with('-'))
+        .map(|line| {
+            line.replace('|', " ")
+                .split_whitespace()
+                .map(str::to_string)
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn tabulate_column_percentages_sum_to_100_and_show_key() -> TestResult {
+    let mut state = state()?;
+    let lines = run(&mut state, "tabulate g s, col")?;
+    assert_eq!(lines[0], "+-------------------+");
+    assert_eq!(lines[3], "|     frequency     |");
+    assert_eq!(lines[4], "| column percentage |");
+    let rows = table_rows(&lines);
+    assert_eq!(rows[1], ["33.33", "50.00", "40.00"]);
+    assert_eq!(rows[3], ["66.67", "50.00", "60.00"]);
+    assert_eq!(rows[5], ["100.00", "100.00", "100.00"]);
+    Ok(())
+}
+
+#[test]
+fn tabulate_row_cell_and_nofreq_stack_in_documented_order() -> TestResult {
+    let mut state = state()?;
+    let row = run(&mut state, "tabulate g s, row")?;
+    let rows = table_rows(&row);
+    assert_eq!(rows[1], ["50.00", "50.00", "100.00"]);
+    assert_eq!(rows[3], ["66.67", "33.33", "100.00"]);
+    let cell = run(&mut state, "tabulate g s, cell")?;
+    let rows = table_rows(&cell);
+    assert_eq!(rows[1], ["20.00", "20.00", "40.00"]);
+    assert_eq!(rows[3], ["40.00", "20.00", "60.00"]);
+    assert_eq!(rows[5], ["60.00", "40.00", "100.00"]);
+    let all = run(&mut state, "tabulate g s, row column cell")?;
+    assert_eq!(all[3], "|     frequency     |");
+    assert_eq!(all[4], "|  row percentage   |");
+    assert_eq!(all[5], "| column percentage |");
+    assert_eq!(all[6], "|  cell percentage  |");
+    assert_eq!(table_rows(&all)[0], ["1", "1", "1", "2"]);
+    let bare = run(&mut state, "tabulate g s, column nofreq")?;
+    assert_eq!(bare[3], "| column percentage |");
+    assert_eq!(table_rows(&bare)[0], ["1", "33.33", "50.00", "40.00"]);
+    Ok(())
+}
+
+#[test]
+fn tabulate_percentage_options_fail_on_one_way_tables() -> TestResult {
+    let mut state = state()?;
+    assert_eq!(failure(&mut state, "tabulate s, column"), 198);
+    assert_eq!(failure(&mut state, "tabulate g s, bogus"), 198);
+    Ok(())
+}

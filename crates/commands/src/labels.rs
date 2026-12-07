@@ -24,6 +24,7 @@ pub fn register_labels(registry: &mut Registry<DataState>) {
     registry.register(Box::new(NoteColon("notes:")));
     registry.register(Box::new(NoteColon("note:")));
     registry.register(Box::new(Format));
+    registry.register(Box::new(Numlabel));
 }
 
 struct Token {
@@ -277,6 +278,92 @@ fn label_drop(rest: &str, state: &mut DataState) -> Result<(), StataError> {
     }
     state.changed = true;
     Ok(())
+}
+
+struct Numlabel;
+
+impl StataCommand<DataState> for Numlabel {
+    fn name(&self) -> &'static str {
+        "numlabel"
+    }
+    fn min_abbrev(&self) -> usize {
+        8
+    }
+    fn syntax(&self) -> &'static str {
+        "[lblname-list], add|remove [mask(str) force detail]"
+    }
+    fn run(
+        &self,
+        command: &Command,
+        state: &mut DataState,
+        _context: Context,
+    ) -> Result<(), StataError> {
+        let (body, option_text) = command
+            .raw
+            .split_once(',')
+            .ok_or_else(|| StataError::new(198, "option add or remove required"))?;
+        let mut mask = "#. ".to_string();
+        let (mut add, mut remove, mut force) = (false, false, false);
+        let mut rest = option_text.trim();
+        while !rest.is_empty() {
+            let end = rest
+                .find(|c: char| c.is_whitespace() || c == '(')
+                .unwrap_or(rest.len());
+            let (word, tail) = rest.split_at(end);
+            rest = tail;
+            if let Some(inner) = rest.strip_prefix('(') {
+                let close = inner
+                    .rfind(')')
+                    .ok_or_else(|| StataError::new(198, "unmatched parenthesis"))?;
+                if word.is_empty() || !"mask".starts_with(word) {
+                    return Err(StataError::new(198, format!("option {word} not allowed")));
+                }
+                mask = inner[..close].trim_matches('"').to_string();
+                rest = inner[close + 1..].trim_start();
+                continue;
+            }
+            rest = rest.trim_start();
+            match word {
+                "add" => add = true,
+                "remove" => remove = true,
+                "force" => force = true,
+                "detail" => {}
+                _ => return Err(StataError::new(198, format!("option {word} not allowed"))),
+            }
+        }
+        if add == remove {
+            return Err(StataError::new(198, "specify add or remove"));
+        }
+        if !mask.contains('#') {
+            return Err(StataError::new(198, "mask() must contain #"));
+        }
+        let mut names: Vec<String> = body.split_whitespace().map(str::to_string).collect();
+        if names.is_empty() || names == ["_all"] {
+            names = state.data.value_labels().keys().cloned().collect();
+        }
+        if let Some(missing) = names
+            .iter()
+            .find(|name| !state.data.value_labels().contains_key(*name))
+        {
+            return Err(StataError::new(111, format!("label {missing} not found")));
+        }
+        for name in names {
+            let mut table = state.data.value_labels()[&name].clone();
+            for (value, text) in table.iter_mut() {
+                let prefix = mask.replace('#', &value.to_string());
+                if add {
+                    if force || !text.starts_with(&prefix) {
+                        text.insert_str(0, &prefix);
+                    }
+                } else if let Some(stripped) = text.strip_prefix(&prefix) {
+                    *text = stripped.to_string();
+                }
+            }
+            state.data.set_value_label_table(name, table);
+        }
+        state.changed = true;
+        Ok(())
+    }
 }
 
 struct NoteColon(&'static str);
