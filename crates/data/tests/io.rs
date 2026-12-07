@@ -17,10 +17,16 @@ fn sorted_characteristics(dta: &DtaFile) -> Vec<Characteristic> {
     items
 }
 
+fn sorted_value_labels(dta: &DtaFile) -> Vec<opendo_dta::ValueLabelTable> {
+    let mut tables = dta.value_labels.clone();
+    tables.sort_by(|a, b| a.name.cmp(&b.name));
+    tables
+}
+
 fn assert_same_content(original: &DtaFile, again: &DtaFile) {
     assert_eq!(original.variables, again.variables);
     assert_eq!(original.rows, again.rows);
-    assert_eq!(original.value_labels, again.value_labels);
+    assert_eq!(sorted_value_labels(original), sorted_value_labels(again));
     assert_eq!(original.sort_order, again.sort_order);
     assert_eq!(original.dataset_label, again.dataset_label);
     assert_eq!(

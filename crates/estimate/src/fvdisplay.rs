@@ -93,11 +93,29 @@ fn entry(name: &str) -> Entry {
     }
 }
 
+fn inline_single_levels(names: &[String], mut entries: Vec<Entry>) -> Vec<Entry> {
+    for index in 0..entries.len() {
+        let header = entries[index].header.clone();
+        let shares_header = |other: Option<&Entry>| other.is_some_and(|e| e.header == header);
+        let alone = !shares_header(index.checked_sub(1).and_then(|i| entries.get(i)))
+            && !shares_header(entries.get(index + 1));
+        if let (true, Part::Level(level, var)) = (alone, parse_part(&names[index])) {
+            if !names[index].contains('#') {
+                entries[index] = Entry {
+                    header: None,
+                    label: format!("{level}.{var}"),
+                };
+            }
+        }
+    }
+    entries
+}
+
 pub(crate) fn layout(names: &[String]) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut previous_header: Option<String> = None;
-    for (index, name) in names.iter().enumerate() {
-        let item = entry(name);
+    let entries = inline_single_levels(names, names.iter().map(|name| entry(name)).collect());
+    for (index, item) in entries.into_iter().enumerate() {
         if item.header.is_none() || item.header != previous_header {
             if index > 0 && (item.header.is_some() || previous_header.is_some()) {
                 lines.push(Line::Separator);
