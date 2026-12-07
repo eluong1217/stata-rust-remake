@@ -1,1 +1,213 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/estout_store_post/expected.l
+> og
+  log type:  text
+ opened on:   7 Dec 2026, 02:10:11
+
+. clear
+
+. input y x g
+
+             y          x          g
+  1. 1 1 1
+  2. 3 2 1
+  3. 2 3 1
+  4. 5 4 2
+  5. 4 5 2
+  6. 7 6 2
+  7. 6 7 2
+  8. 9 8.5 3
+  9. end
+
+. ssc install estout, replace
+checking estout consistency and verifying not already installed...
+all files already exist and are up to date.
+
+. eststo clear
+
+. eststo m1: regress y x
+
+      Source |       SS       df       MS              Number of obs =       8
+-------------+------------------------------           F(  1,     6) =   42.30
+       Model |  43.6795113     1  43.6795113           Prob > F      =  0.0006
+    Residual |  6.19548872     6  1.03258145           R-squared     =  0.8758
+-------------+------------------------------           Adj R-squared =  0.8551
+       Total |      49.875     7       7.125           Root MSE      =  1.0162
+
+------------------------------------------------------------------------------
+           y |      Coef.   Std. Err.      t    P>|t|     [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+           x |   .9774436   .1502848     6.50   0.001       .60971    1.345177
+       _cons |   .1654135   .7740943     0.21   0.838    -1.728727    2.059554
+------------------------------------------------------------------------------
+
+. eststo m2, title("Second model"): regress x y
+
+      Source |       SS       df       MS              Number of obs =       8
+-------------+------------------------------           F(  1,     6) =   42.30
+       Model |   40.039552     1   40.039552           Prob > F      =  0.0006
+    Residual |  5.67919799     6  .946532999           R-squared     =  0.8758
+-------------+------------------------------           Adj R-squared =  0.8551
+       Total |    45.71875     7     6.53125           Root MSE      =   .9729
+
+------------------------------------------------------------------------------
+           x |      Coef.   Std. Err.      t    P>|t|     [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+           y |     .89599    .137761     6.50   0.001     .5589008    1.233079
+       _cons |   .4185464    .724065     0.58   0.584    -1.353177     2.19027
+------------------------------------------------------------------------------
+
+. quietly regress y x
+
+. eststo
+(est3 stored)
+
+. eststo
+(est4 stored)
+
+. estimates restore m1
+(results m1 are active now)
+
+. eststo clear
+
+. estpost summarize y x
+
+             |  e(count)   e(sum_w)    e(mean)     e(Var)      e(sd)     e(min)     e(max)     e(sum) 
+-------------+----------------------------------------------------------------------------------------
+           y |         8          8      4.625      7.125    2.66927          1          9         37 
+           x |         8          8     4.5625    6.53125   2.555631          1        8.5       36.5 
+
+. ereturn list
+
+scalars:
+                  e(N) =  8
+                  e(k) =  2
+
+macros:
+                e(cmd) : "estpost"
+             e(subcmd) : "summarize"
+
+matrices:
+              e(count) :  1 x 2
+              e(sum_w) :  1 x 2
+               e(mean) :  1 x 2
+                e(Var) :  1 x 2
+                 e(sd) :  1 x 2
+                e(min) :  1 x 2
+                e(max) :  1 x 2
+                e(sum) :  1 x 2
+
+. matrix list e(mean)
+
+e(mean)[1,2]
+         y       x
+r1   4.625  4.5625
+
+. estpost tabstat y x, statistics(mean sd) columns(statistics)
+
+Summary statistics: mean sd
+     for variables: y x
+
+             |   e(mean)      e(sd) 
+-------------+----------------------
+           y |     4.625    2.66927 
+           x |    4.5625   2.555631 
+
+. ereturn list
+
+scalars:
+                  e(N) =  8
+
+macros:
+                e(cmd) : "estpost"
+             e(subcmd) : "tabstat"
+              e(stats) : "mean sd"
+               e(vars) : "y x"
+
+matrices:
+               e(mean) :  1 x 2
+                 e(sd) :  1 x 2
+
+. matrix list e(sd)
+
+e(sd)[1,2]
+            y          x
+sd  2.6692696   2.555631
+
+. estpost tabstat y x, statistics(mean sd) columns(variables)
+
+Summary statistics: mean sd
+     for variables: y x
+
+             |      e(y)       e(x) 
+-------------+----------------------
+        mean |     4.625     4.5625 
+          sd |   2.66927   2.555631 
+
+. matrix list e(y)
+
+e(y)[1,2]
+        mean         sd
+y      4.625  2.6692696
+
+. estpost tabulate g
+
+           g |      e(b)     e(pct)  e(cumpct) 
+-------------+---------------------------------
+           1 |         3       37.5       37.5 
+           2 |         4         50       87.5 
+           3 |         1       12.5        100 
+-------------+---------------------------------
+       Total |         8        100            
+
+. ereturn list
+
+scalars:
+                  e(N) =  8
+                  e(r) =  3
+
+macros:
+                e(cmd) : "estpost"
+             e(subcmd) : "tabulate"
+             e(depvar) : "g"
+         e(properties) : "b"
+
+matrices:
+                  e(b) :  1 x 4
+                e(pct) :  1 x 4
+             e(cumpct) :  1 x 4
+
+. matrix list e(b)
+
+e(b)[1,4]
+        1      2      3  Total
+y1      3      4      1      8
+
+. matrix list e(pct)
+
+e(pct)[1,4]
+        1      2      3  Total
+c1   37.5     50   12.5    100
+
+. tabstat y x, statistics(mean sd) columns(statistics)
+
+    variable |      mean        sd
+-------------+--------------------
+           y |     4.625   2.66927
+           x |    4.5625  2.555631
+----------------------------------
+
+. tabstat y x, statistics(mean sd) c(v)
+
+   stats |         y         x
+---------+--------------------
+    mean |     4.625    4.5625
+      sd |   2.66927  2.555631
+------------------------------
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

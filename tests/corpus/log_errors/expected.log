@@ -1,1 +1,14 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/log_errors/expected.log
+  log type:  text
+ opened on:   7 Dec 2026, 02:10:07
+
+. clear
+
+. capture noisily log close
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/log_errors/expected.log
+  log type:  text
+ closed on:   7 Dec 2026, 02:10:07
+-------------------------------------------------------------------------------------------------------------------

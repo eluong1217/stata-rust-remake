@@ -1,1 +1,36 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/set_options/expected.log
+  log type:  text
+ opened on:   7 Dec 2026, 02:10:11
+
+. set more off
+
+. set seed 12345
+
+. set linesize 100
+
+. set level 90
+
+. set varabbrev off
+
+. set type double
+
+. set trace off
+
+. set rmsg off
+
+. capture noisily set nosuchoption 1
+-set nosuchoption- not allowed; 'nosuchoption' not recognized
+
+. capture noisily set seed abc
+'abc' found where integer < 2^31-1 expected
+
+. capture noisily set level 5
+level() must be between 10 and 99.99 inclusive
+
+. capture noisily set more maybe
+on or off required
+
+. 
+end of do-file

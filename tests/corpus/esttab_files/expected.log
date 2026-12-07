@@ -1,1 +1,294 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/esttab_files/expected.log
+  log type:  text
+ opened on:   7 Dec 2026, 02:10:09
+
+. clear
+
+. input y x g
+
+             y          x          g
+  1. 1 1 1
+  2. 3 2 1
+  3. 2 3 1
+  4. 5 4 2
+  5. 4 5 2
+  6. 7 6 2
+  7. 6 7 2
+  8. 9 8.5 3
+  9. 8 9 3
+ 10. 11 9.5 3
+ 11. end
+
+. label variable y "Outcome"
+
+. label variable x "Hours worked"
+
+. label define glab 1 Low 2 Mid 3 High
+
+. label values g glab
+
+. ssc install estout, replace
+checking estout consistency and verifying not already installed...
+all files already exist and are up to date.
+
+. eststo clear
+
+. eststo m1: regress y x
+
+      Source |       SS       df       MS              Number of obs =      10
+-------------+------------------------------           F(  1,     8) =   70.74
+       Model |  83.0123457     1  83.0123457           Prob > F      =  0.0000
+    Residual |  9.38765432     8  1.17345679           R-squared     =  0.8984
+-------------+------------------------------           Adj R-squared =  0.8857
+       Total |        92.4     9  10.2666667           Root MSE      =  1.0833
+
+------------------------------------------------------------------------------
+           y |      Coef.   Std. Err.      t    P>|t|     [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+           x |   1.012346   .1203625     8.41   0.000     .7347894    1.289902
+       _cons |   .0320988   .7453731     0.04   0.967    -1.686735    1.750932
+------------------------------------------------------------------------------
+
+. eststo m2: regress y x i.g
+
+      Source |       SS       df       MS              Number of obs =      10
+-------------+------------------------------           F(  3,     6) =   20.18
+       Model |  84.0666667     3  28.0222222           Prob > F      =  0.0015
+    Residual |  8.33333333     6  1.38888889           R-squared     =  0.9098
+-------------+------------------------------           Adj R-squared =  0.8647
+       Total |        92.4     9  10.2666667           Root MSE      =  1.1785
+
+------------------------------------------------------------------------------
+           y |      Coef.   Std. Err.      t    P>|t|     [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+           x |   .6666667   .4303315     1.55   0.172    -.3863165     1.71965
+             |
+           g |
+        Mid  |   1.166667   1.754624     0.66   0.531    -3.126742    5.460076
+       High  |   2.666667   3.162278     0.84   0.431    -5.071148    10.40448
+             |
+       _cons |   .6666667   1.097134     0.61   0.566    -2.017924    3.351258
+------------------------------------------------------------------------------
+
+. capture erase esttab_t.tex
+
+. capture erase esttab_b.tex
+
+. capture erase esttab_f.tex
+
+. capture erase esttab_t.rtf
+
+. capture erase esttab_t.csv
+
+. esttab m1 m2 using esttab_t.tex, replace
+(note: file esttab_t.tex not found)
+(output written to esttab_t.tex)
+
+. type esttab_t.tex
+{
+\def\sym#1{\ifmmode^{#1}\else\(^{#1}\)\fi}
+\begin{tabular}{l*{2}{c}}
+\hline\hline
+            &\multicolumn{1}{c}{(1)}&\multicolumn{1}{c}{(2)}\\
+            &\multicolumn{1}{c}{y}&\multicolumn{1}{c}{y}\\
+\hline
+x           &       1.012\sym{***}&       0.667         \\
+            &      (8.41)         &      (1.55)         \\
+[1em]
+1.g         &                     &           0         \\
+            &                     &         (.)         \\
+[1em]
+2.g         &                     &       1.167         \\
+            &                     &      (0.66)         \\
+[1em]
+3.g         &                     &       2.667         \\
+            &                     &      (0.84)         \\
+[1em]
+\_cons      &      0.0321         &       0.667         \\
+            &      (0.04)         &      (0.61)         \\
+\hline
+\(N\)       &          10         &          10         \\
+\hline\hline
+\multicolumn{3}{l}{\footnotesize \textit{t} statistics in parentheses}\\
+\multicolumn{3}{l}{\footnotesize \sym{*} \(p<0.05\), \sym{**} \(p<0.01\), \sym{***} \(p<0.001\)}\\
+\end{tabular}
+}
+
+. esttab m1 m2 using esttab_b.tex, booktabs replace title("Models")
+(note: file esttab_b.tex not found)
+(output written to esttab_b.tex)
+
+. type esttab_b.tex
+\begin{table}[htbp]\centering
+\def\sym#1{\ifmmode^{#1}\else\(^{#1}\)\fi}
+\caption{Models}
+\begin{tabular}{l*{2}{c}}
+\toprule
+            &\multicolumn{1}{c}{(1)}&\multicolumn{1}{c}{(2)}\\
+            &\multicolumn{1}{c}{y}&\multicolumn{1}{c}{y}\\
+\midrule
+x           &       1.012\sym{***}&       0.667         \\
+            &      (8.41)         &      (1.55)         \\
+\addlinespace
+1.g         &                     &           0         \\
+            &                     &         (.)         \\
+\addlinespace
+2.g         &                     &       1.167         \\
+            &                     &      (0.66)         \\
+\addlinespace
+3.g         &                     &       2.667         \\
+            &                     &      (0.84)         \\
+\addlinespace
+\_cons      &      0.0321         &       0.667         \\
+            &      (0.04)         &      (0.61)         \\
+\midrule
+\(N\)       &          10         &          10         \\
+\bottomrule
+\multicolumn{3}{l}{\footnotesize \textit{t} statistics in parentheses}\\
+\multicolumn{3}{l}{\footnotesize \sym{*} \(p<0.05\), \sym{**} \(p<0.01\), \sym{***} \(p<0.001\)}\\
+\end{tabular}
+\end{table}
+
+. esttab m1 m2 using esttab_f.tex, booktabs fragment replace
+(note: file esttab_f.tex not found)
+(output written to esttab_f.tex)
+
+. type esttab_f.tex
+            &\multicolumn{1}{c}{(1)}&\multicolumn{1}{c}{(2)}\\
+            &\multicolumn{1}{c}{y}&\multicolumn{1}{c}{y}\\
+\midrule
+x           &       1.012\sym{***}&       0.667         \\
+            &      (8.41)         &      (1.55)         \\
+\addlinespace
+1.g         &                     &           0         \\
+            &                     &         (.)         \\
+\addlinespace
+2.g         &                     &       1.167         \\
+            &                     &      (0.66)         \\
+\addlinespace
+3.g         &                     &       2.667         \\
+            &                     &      (0.84)         \\
+\addlinespace
+\_cons      &      0.0321         &       0.667         \\
+            &      (0.04)         &      (0.61)         \\
+\midrule
+\(N\)       &          10         &          10         \\
+
+. esttab m1 m2 using esttab_t.rtf, replace
+(note: file esttab_t.rtf not found)
+(output written to esttab_t.rtf)
+
+. type esttab_t.rtf
+{\rtf1\mac\deff0 {\fonttbl\f0\fnil Times New Roman;}
+{\info {\author .}{\company .}{\title .}{\creatim\yr2026\mo12\dy7\hr02\min10}}
+\deflang1033\plain\fs24
+{\footer\pard\qc\plain\f0\fs24\chpgn\par}
+{
+{\trowd\trgaph108\trleft-108\clbrdrt\brdrw10\brdrs\cellx1548\clbrdrt\brdrw10\brdrs\cellx3564\clbrdrt\brdrw10\brdrs\
+> cellx5580\pard\intbl\ql {}\cell \pard\intbl\qc {(1)}\cell \pard\intbl\qc {(2)}\cell\row}
+{\trowd\trgaph108\trleft-108\cellx1548\cellx3564\cellx5580\pard\intbl\ql {}\cell \pard\intbl\qc {y}\cell \pard\intb
+> l\qc {y}\cell\row}
+{\trowd\trgaph108\trleft-108\clbrdrt\brdrw10\brdrs\cellx1548\clbrdrt\brdrw10\brdrs\cellx3564\clbrdrt\brdrw10\brdrs\
+> cellx5580\pard\intbl\ql {x}\cell \pard\intbl\qc {1.012{\super ***}}\cell \pard\intbl\qc {0.667}\cell\row}
+{\trowd\trgaph108\trleft-108\cellx1548\cellx3564\cellx5580\pard\intbl\ql {}\cell \pard\intbl\qc {(8.41)}\cell \pard
+> \intbl\qc {(1.55)}\cell\row}
+{\trowd\trgaph108\trleft-108\cellx1548\cellx3564\cellx5580\pard\intbl\ql\cell\pard\intbl\ql\cell\pard\intbl\ql\cell
+> \row}
+{\trowd\trgaph108\trleft-108\cellx1548\cellx3564\cellx5580\pard\intbl\ql {1.g}\cell \pard\intbl\qc {}\cell \pard\in
+> tbl\qc {0}\cell\row}
+{\trowd\trgaph108\trleft-108\cellx1548\cellx3564\cellx5580\pard\intbl\ql {}\cell \pard\intbl\qc {}\cell \pard\intbl
+> \qc {(.)}\cell\row}
+{\trowd\trgaph108\trleft-108\cellx1548\cellx3564\cellx5580\pard\intbl\ql\cell\pard\intbl\ql\cell\pard\intbl\ql\cell
+> \row}
+{\trowd\trgaph108\trleft-108\cellx1548\cellx3564\cellx5580\pard\intbl\ql {2.g}\cell \pard\intbl\qc {}\cell \pard\in
+> tbl\qc {1.167}\cell\row}
+{\trowd\trgaph108\trleft-108\cellx1548\cellx3564\cellx5580\pard\intbl\ql {}\cell \pard\intbl\qc {}\cell \pard\intbl
+> \qc {(0.66)}\cell\row}
+{\trowd\trgaph108\trleft-108\cellx1548\cellx3564\cellx5580\pard\intbl\ql\cell\pard\intbl\ql\cell\pard\intbl\ql\cell
+> \row}
+{\trowd\trgaph108\trleft-108\cellx1548\cellx3564\cellx5580\pard\intbl\ql {3.g}\cell \pard\intbl\qc {}\cell \pard\in
+> tbl\qc {2.667}\cell\row}
+{\trowd\trgaph108\trleft-108\cellx1548\cellx3564\cellx5580\pard\intbl\ql {}\cell \pard\intbl\qc {}\cell \pard\intbl
+> \qc {(0.84)}\cell\row}
+{\trowd\trgaph108\trleft-108\cellx1548\cellx3564\cellx5580\pard\intbl\ql\cell\pard\intbl\ql\cell\pard\intbl\ql\cell
+> \row}
+{\trowd\trgaph108\trleft-108\cellx1548\cellx3564\cellx5580\pard\intbl\ql {_cons}\cell \pard\intbl\qc {0.0321}\cell 
+> \pard\intbl\qc {0.667}\cell\row}
+{\trowd\trgaph108\trleft-108\clbrdrb\brdrw10\brdrs\cellx1548\clbrdrb\brdrw10\brdrs\cellx3564\clbrdrb\brdrw10\brdrs\
+> cellx5580\pard\intbl\ql {}\cell \pard\intbl\qc {(0.04)}\cell \pard\intbl\qc {(0.61)}\cell\row}
+{\trowd\trgaph108\trleft-108\clbrdrb\brdrw10\brdrs\cellx1548\clbrdrb\brdrw10\brdrs\cellx3564\clbrdrb\brdrw10\brdrs\
+> cellx5580\pard\intbl\ql {{\i N}}\cell \pard\intbl\qc {10}\cell \pard\intbl\qc {10}\cell\row}
+{\pard\ql\fs20 {\i t} statistics in parentheses\par}
+{\pard\ql\fs20 {\super *} {\i p} < 0.05, {\super **} {\i p} < 0.01, {\super ***} {\i p} < 0.001\par}
+}
+{\pard \par}
+}
+
+. esttab m1 m2 using esttab_t.csv, replace
+(note: file esttab_t.csv not found)
+(output written to esttab_t.csv)
+
+. type esttab_t.csv
+
+="",="(1)",="(2)"
+="",="y",="y"
+
+="x",="1.012***",="0.667"
+="",="(8.41)",="(1.55)"
+
+="1.g",="",="0"
+="",="",="(.)"
+
+="2.g",="",="1.167"
+="",="",="(0.66)"
+
+="3.g",="",="2.667"
+="",="",="(0.84)"
+
+="_cons",="0.0321",="0.667"
+="",="(0.04)",="(0.61)"
+
+="N",="10",="10"
+
+="t statistics in parentheses"
+="* p<0.05, ** p<0.01, *** p<0.001"
+
+. capture noisily esttab m1 m2 using esttab_t.csv
+file esttab_t.csv already exists
+
+. esttab m1 using esttab_t.csv, append
+(output written to esttab_t.csv)
+
+. estpost summarize y x
+
+             |  e(count)   e(sum_w)    e(mean)     e(Var)      e(sd)     e(min)     e(max)     e(sum) 
+-------------+----------------------------------------------------------------------------------------
+           y |        10         10        5.6   10.26667   3.204164          1         11         56 
+           x |        10         10        5.5          9          3          1        9.5         55 
+
+. esttab using esttab_t.tex, cells(mean sd) replace
+(tabulating estimates stored by eststo; specify "." to tabulate the active results)
+(output written to esttab_t.tex)
+
+. type esttab_t.tex
+{
+\def\sym#1{\ifmmode^{#1}\else\(^{#1}\)\fi}
+\begin{tabular}{l*{2}{c}}
+\hline\hline
+            &\multicolumn{1}{c}{(1)}&\multicolumn{1}{c}{(2)}\\
+            &\multicolumn{1}{c}{y}&\multicolumn{1}{c}{y}\\
+            &     mean/sd&     mean/sd\\
+\hline
+\hline
+\(N\)       &          10&          10\\
+\hline\hline
+\end{tabular}
+}
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

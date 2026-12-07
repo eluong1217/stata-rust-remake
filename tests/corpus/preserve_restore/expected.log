@@ -1,1 +1,102 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/preserve_restore/expected.lo
+> g
+  log type:  text
+ opened on:   7 Dec 2026, 02:10:08
+
+. clear
+
+. input byte id float price
+
+           id      price
+  1.   1   1.5
+  2.   2   2.5
+  3.   3   3.5
+  4. end
+
+. save input, replace
+file input.dta saved
+
+. 
+. use input, clear
+
+. preserve
+
+. collapse (mean) price
+
+. list
+
+     +-------+
+     | price |
+     |-------|
+  1. |   2.5 |
+     +-------+
+
+. restore
+
+. list
+
+     +------------+
+     | id   price |
+     |------------|
+  1. |  1     1.5 |
+  2. |  2     2.5 |
+  3. |  3     3.5 |
+     +------------+
+
+. capture noisily restore
+nothing to restore
+
+. display _rc
+622
+
+. preserve
+
+. capture noisily preserve
+already preserved
+
+. display _rc
+621
+
+. restore, preserve
+
+. drop if id > 1
+(2 observations deleted)
+
+. restore
+
+. list
+
+     +------------+
+     | id   price |
+     |------------|
+  1. |  1     1.5 |
+  2. |  2     2.5 |
+  3. |  3     3.5 |
+     +------------+
+
+. preserve
+
+. drop in 1
+(1 observation deleted)
+
+. restore, not
+
+. list
+
+     +------------+
+     | id   price |
+     |------------|
+  1. |  2     2.5 |
+  2. |  3     3.5 |
+     +------------+
+
+. capture noisily restore
+nothing to restore
+
+. display _rc
+622
+
+. 
+end of do-file
