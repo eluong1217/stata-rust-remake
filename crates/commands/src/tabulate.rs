@@ -7,6 +7,7 @@ use opendo_lang::{parse_expression, Command, Context, StataError};
 use crate::display::format_number;
 use crate::select::{data_error, eval_error, resolve_names, selected_rows};
 use crate::state::DataState;
+use crate::support::find_option;
 use crate::StataCommand;
 
 const ONEWAY_LABEL_WIDTH: usize = 11;
@@ -344,7 +345,10 @@ fn twoway_options(command: &Command) -> Result<TwowayOptions, StataError> {
         let name = option.name.as_str();
         let abbreviates =
             |full: &str, minimum: usize| name.len() >= minimum && full.starts_with(name);
-        if name == "missing" || name == "nolabel" {
+        if crate::tabsum::OPTIONS
+            .iter()
+            .any(|(full, min)| name.len() >= *min && full.starts_with(name))
+        {
             continue;
         }
         if abbreviates("row", 1) {
@@ -388,10 +392,17 @@ impl StataCommand<DataState> for Tabulate {
         if names.len() > 2 {
             return Err(StataError::new(103, "too many variables specified"));
         }
+        let selected = selected_rows(command, &state.data)?;
+        if find_option(command, "summarize", 3).is_some() {
+            let lines = crate::tabsum::summarize_lines(command, &state.data, &names, &selected)?;
+            for line in lines {
+                state.print(&line);
+            }
+            return Ok(());
+        }
         if names.len() == 1 && twoway.any() {
             return Err(StataError::new(198, "option not allowed with one variable"));
         }
-        let selected = selected_rows(command, &state.data)?;
         let has = |name: &str| command.options.iter().any(|option| option.name == name);
         let classify_one = |name: &str| {
             classify(
