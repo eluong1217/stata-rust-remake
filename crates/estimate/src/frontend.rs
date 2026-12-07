@@ -1,8 +1,8 @@
 use opendo_commands::{
     parse_bound, register_ado, register_aggregation, register_conversion, register_describe,
-    register_egen, register_generation, register_io, register_labels, register_matrix,
-    register_merge, register_porting, register_reshape, register_results, register_sorting,
-    register_statistics, register_structural, DataState, Registry,
+    register_egen, register_files, register_generation, register_io, register_labels,
+    register_matrix, register_merge, register_porting, register_reshape, register_results,
+    register_sorting, register_statistics, register_structural, DataState, Registry,
 };
 use opendo_data::Dataset;
 use opendo_eval::{evaluate, Column};
@@ -16,6 +16,7 @@ pub fn register_all(registry: &mut Registry<DataState>) {
     register_egen(registry);
     register_sorting(registry);
     register_io(registry);
+    register_files(registry);
     register_describe(registry);
     register_statistics(registry);
     register_aggregation(registry);
@@ -82,6 +83,15 @@ impl Host for Frontend {
                 result
             }
         }
+    }
+
+    fn read_file(&mut self, path: &str) -> Result<String, StataError> {
+        let resolved = match &self.state.directory {
+            Some(directory) => directory.join(path),
+            None => std::path::PathBuf::from(path),
+        };
+        std::fs::read_to_string(resolved)
+            .map_err(|_| StataError::new(601, format!("file {path} not found")))
     }
 
     fn return_from_rclass(&mut self) {
