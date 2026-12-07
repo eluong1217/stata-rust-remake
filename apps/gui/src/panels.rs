@@ -49,6 +49,11 @@ pub fn history(
                 for (index, entry) in entries.iter().enumerate() {
                     let response =
                         ui.selectable_label(*selected == Some(index), history_job(entry));
+                    let response = if entry.rc == 0 {
+                        response
+                    } else {
+                        response.on_hover_text(format!("{} r({})", entry.message, entry.rc))
+                    };
                     if response.clicked() {
                         *selected = Some(index);
                         *input = entry.command.clone();
@@ -60,6 +65,13 @@ pub fn history(
             });
         });
     rerun
+}
+
+pub fn status_bar(ui: &mut egui::Ui, last_error: Option<&str>) {
+    match last_error {
+        Some(error) => ui.label(RichText::new(error).color(theme::ERROR)),
+        None => ui.label("Ready"),
+    };
 }
 
 pub fn variables(ui: &mut egui::Ui, rows: &[VariableRow], selected: &mut Option<String>) {
@@ -173,6 +185,7 @@ mod tests {
 
     fn entry(rc: i32) -> HistoryEntry {
         HistoryEntry {
+            message: String::new(),
             command: "count".to_string(),
             time: "10:00:00".to_string(),
             rc,

@@ -81,7 +81,7 @@ impl App {
     }
 
     fn open_file(&mut self) {
-        self.editor.pick();
+        self.editor.pick(&mut self.shell);
         self.visible.editor = true;
     }
 
@@ -97,7 +97,7 @@ impl App {
                     ui.close_menu();
                 }
                 if ui.button("Save").clicked() {
-                    self.editor.save();
+                    self.editor.save(&mut self.shell);
                     self.visible.editor = true;
                     ui.close_menu();
                 }
@@ -270,6 +270,11 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.title = title;
         }
+        egui::TopBottomPanel::bottom("status")
+            .frame(theme::bar_frame())
+            .show(ctx, |ui| {
+                panels::status_bar(ui, self.shell.last_error.as_deref())
+            });
         egui::TopBottomPanel::top("menu")
             .frame(theme::bar_frame())
             .show(ctx, |ui| self.menu_bar(ui, ctx));
@@ -309,4 +314,21 @@ fn main() -> eframe::Result {
             Ok(Box::<App>::default())
         }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_line_runs_command_with_editor_visible() {
+        let mut app = App::default();
+        app.visible.editor = true;
+        app.editor.text = "frobnicate".into();
+        app.input = "clear".into();
+        app.run_input();
+        assert_eq!(app.shell.history.len(), 1);
+        assert_eq!(app.shell.history[0].command, "clear");
+        assert_eq!(app.shell.history[0].rc, 0);
+    }
 }

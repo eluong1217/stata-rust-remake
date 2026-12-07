@@ -12,6 +12,7 @@ pub struct HistoryEntry {
     pub command: String,
     pub time: String,
     pub rc: i32,
+    pub message: String,
 }
 
 fn now_text() -> String {
@@ -44,6 +45,7 @@ pub struct Shell {
     pub results: String,
     pub history: Vec<HistoryEntry>,
     pub dataset_name: Option<String>,
+    pub last_error: Option<String>,
     session: Session,
 }
 
@@ -61,6 +63,8 @@ impl Shell {
                 .execute(line, &mut self.frontend.state, Context::default());
         self.results.push_str(&self.frontend.state.output[before..]);
         let mut rc = 0;
+        let mut message = String::new();
+        self.last_error = None;
         match result {
             Ok(_) => {
                 if let Some(name) = dataset_name_after(line) {
@@ -69,6 +73,8 @@ impl Shell {
             }
             Err(error) => {
                 rc = error.rc;
+                message = error.message.clone();
+                self.last_error = Some(format!("{} r({})", error.message, error.rc));
                 self.results
                     .push_str(&format!("{}\nr({});\n", error.message, error.rc));
             }
@@ -78,6 +84,7 @@ impl Shell {
             command: line.to_string(),
             time: now_text(),
             rc,
+            message,
         });
     }
 
@@ -93,10 +100,17 @@ impl Shell {
         let before = self.frontend.state.output.len();
         let result = run_source(&mut self.session, file, source, &mut self.frontend);
         self.results.push_str(&self.frontend.state.output[before..]);
+        self.last_error = None;
         if let Err(error) = result {
             self.results.push_str(&format!("{error}\n"));
+            self.last_error = Some(error.to_string());
         }
         self.results.push('\n');
+    }
+
+    pub fn report_error(&mut self, message: &str) {
+        self.results.push_str(&format!("{message}\n\n"));
+        self.last_error = Some(message.to_string());
     }
 
     pub fn variables(&self) -> Vec<VariableRow> {
@@ -182,6 +196,35 @@ mod tests {
         assert_eq!(shell.history[1].rc, 199);
         assert_eq!(shell.history[1].command, "frobnicate");
         assert_eq!(shell.history[1].time.len(), 8);
+    }
+
+    #[test]
+    fn failing_command_exposes_message_and_rc() {
+        let mut shell = Shell::default();
+        shell.run("frobnicate");
+        assert_eq!(shell.history[0].rc, 199);
+        assert!(!shell.history[0].message.is_empty());
+        assert_eq!(
+            shell.last_error,
+            Some(format!("{} r(199)", shell.history[0].message))
+        );
+        shell.run("clear");
+        assert_eq!(shell.last_error, None);
+    }
+
+    #[test]
+    fn failing_do_file_sets_last_error() {
+        let mut shell = Shell::default();
+        shell.run_do("t.do", "clear\nfrobnicate\n");
+        assert!(shell.last_error.is_some_and(|e| e.contains("t.do, line 2")));
+    }
+
+    #[test]
+    fn report_error_lands_in_results() {
+        let mut shell = Shell::default();
+        shell.report_error("cannot open x.do: gone");
+        assert!(shell.results.contains("cannot open x.do: gone"));
+        assert!(shell.last_error.is_some());
     }
 
     #[test]

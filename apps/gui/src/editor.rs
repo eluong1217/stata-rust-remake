@@ -55,29 +55,32 @@ fn layout_job(text: &str, shell: &Shell) -> LayoutJob {
 }
 
 impl Editor {
-    pub fn pick(&mut self) {
+    pub fn pick(&mut self, shell: &mut Shell) {
         let picked = rfd::FileDialog::new()
             .add_filter("do-files", &["do", "ado"])
             .add_filter("all files", &["*"])
             .pick_file();
         if let Some(path) = picked {
             self.path = path.display().to_string();
-            self.open();
+            self.open(shell);
         }
     }
 
-    pub fn open(&mut self) {
+    pub fn open(&mut self, shell: &mut Shell) {
         self.path = self.path.trim().trim_matches('"').to_string();
         match std::fs::read_to_string(&self.path) {
             Ok(text) => {
                 self.text = text;
                 self.status = format!("opened {}", self.path);
             }
-            Err(error) => self.status = format!("cannot open {}: {error}", self.path),
+            Err(error) => {
+                self.status = format!("cannot open {}: {error}", self.path);
+                shell.report_error(&self.status);
+            }
         }
     }
 
-    pub fn save(&mut self) {
+    pub fn save(&mut self, shell: &mut Shell) {
         if self.path.trim().is_empty() {
             match rfd::FileDialog::new()
                 .add_filter("do-files", &["do"])
@@ -87,10 +90,13 @@ impl Editor {
                 None => return,
             }
         }
-        self.status = match std::fs::write(&self.path, &self.text) {
-            Ok(()) => format!("saved {}", self.path),
-            Err(error) => format!("cannot save {}: {error}", self.path),
-        };
+        match std::fs::write(&self.path, &self.text) {
+            Ok(()) => self.status = format!("saved {}", self.path),
+            Err(error) => {
+                self.status = format!("cannot save {}: {error}", self.path);
+                shell.report_error(&self.status);
+            }
+        }
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, shell: &mut Shell) {
@@ -99,10 +105,10 @@ impl Editor {
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.path).hint_text("path.do"));
             if ui.button("Open...").clicked() {
-                self.pick();
+                self.pick(shell);
             }
             if ui.button("Save").clicked() {
-                self.save();
+                self.save(shell);
             }
             run_selection = ui.button("Run selection").clicked();
             run_file = ui.button("Run file").clicked();
@@ -141,6 +147,18 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_failure_is_echoed_to_results() {
+        let mut shell = Shell::default();
+        let mut editor = Editor {
+            path: "/no/such/file.do".into(),
+            ..Editor::default()
+        };
+        editor.open(&mut shell);
+        assert!(shell.results.contains("cannot open /no/such/file.do"));
+        assert_eq!(shell.last_error, Some(editor.status));
+    }
 
     #[test]
     fn selection_wins_else_current_line() {
