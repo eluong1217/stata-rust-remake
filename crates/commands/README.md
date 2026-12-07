@@ -54,3 +54,5 @@ On unix, `ls` and `dir` print a blank line and then the output of the system `ls
 ## Program definitions
 
 Programs, `syntax`, `args`, `marksample` and the temp commands live in the `opendo-lang` runtime because they need the macro store; see its README. `tests/programs.rs` runs a hand-written `.ado` file (`syntax`, `marksample`, `tempvar`) through the real `generate` and `replace` commands. The front end must provide `version` (the test host ignores it) and a `Host::expand_varlist` over the current dataset.
+
+`register_preserve` adds `preserve`, `restore`, `restore, not` and `restore, preserve`. A snapshot holds the dataset (labels, notes, sort order) and the changed flag. Each called do-file has its own snapshot slot through `DataState::enter_level` and `leave_level`, so data preserved in a do-file returns when it ends. Return codes 621 (already preserved) and 622 (not preserved) are provisional until the `preserve_restore` corpus case has Stata output.
