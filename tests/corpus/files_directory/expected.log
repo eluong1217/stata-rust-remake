@@ -1,1 +1,49 @@
-NEEDS_STATA_OUTPUT
+-------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/files_directory/expected.log
+  log type:  text
+ opened on:   7 Dec 2026, 00:09:38
+
+. do case.do
+
+. pwd
+/Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/files_directory
+
+. cd ..
+/Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus
+
+. pwd
+/Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus
+
+. cd files_directory
+/Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/files_directory
+
+. ls
+
+total 32
+-rw-r--r--  1 ericluong  staff   86 Dec  6 23:50 case.do
+-rw-r--r--  1 ericluong  staff   19 Dec  6 23:50 expected.dta
+-rw-r--r--  1 ericluong  staff  701 Dec  7 00:09 expected.log
+-rw-r--r--  1 ericluong  staff   19 Dec  6 23:50 input.dta
+
+. type case.do
+pwd
+cd ..
+pwd
+cd files_directory
+ls
+type case.do
+capture noisily cd no_such_directory
+
+. capture noisily cd no_such_directory
+unable to change to no_such_directory
+
+. 
+end of do-file
+
+. log close
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/files_directory/expected.log
+  log type:  text
+ closed on:   7 Dec 2026, 00:09:48
+-------------------------------------------------------------------------------------------------------------------
