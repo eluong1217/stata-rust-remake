@@ -26,10 +26,10 @@ impl Editors {
             .show(ctx, "do-file-editor", &dofile::title(&self.dofile), |ui| {
                 self.dofile_window.show(ui, &mut self.dofile, shell)
             });
-        self.data_view
-            .show(ctx, "data-editor", &data::title(shell), |ui| {
-                self.data.show(ui, shell)
-            });
+        let data_title = self.data.title(shell);
+        self.data_view.show(ctx, "data-editor", &data_title, |ui| {
+            self.data.show(ui, shell)
+        });
         if shell.history.len() != history_len || shell.results.len() != results_len {
             ctx.request_repaint_of(egui::ViewportId::ROOT);
         }
