@@ -144,6 +144,7 @@ fn estpost_tabulate_totals() -> TestResult {
 fn matrix_list_reads_posted_results() -> TestResult {
     let (registry, mut state) = setup()?;
     run(&registry, &mut state, "estpost summarize y")?;
+    state.output.clear();
     run(&registry, &mut state, "matrix list e(count)")?;
     assert!(state.output.starts_with("e(count)[1,1]"));
     run(&registry, &mut state, "matrix m = e(count)")?;
