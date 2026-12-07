@@ -65,10 +65,6 @@ impl Host for Frontend {
         macros: &mut MacroStore,
         context: Context,
     ) -> Result<(), StataError> {
-        if !context.quiet {
-            let first_line = command.lines().next().unwrap_or("");
-            self.state.print(&format!(". {first_line}"));
-        }
         let (word, rest) = command
             .split_once(char::is_whitespace)
             .unwrap_or((command, ""));
@@ -91,6 +87,11 @@ impl Host for Frontend {
                 result
             }
         }
+    }
+
+    fn echo(&mut self, line: &str) {
+        let first_line = line.lines().next().unwrap_or("");
+        self.state.print(&format!(". {first_line}"));
     }
 
     fn read_file(&mut self, path: &str) -> Result<String, StataError> {
