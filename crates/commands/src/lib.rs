@@ -25,6 +25,7 @@ mod structural;
 mod summarize;
 mod support;
 mod tabstat;
+mod tabsum;
 mod tabulate;
 
 pub use ado::register_ado;

@@ -124,6 +124,66 @@ fn tabulate_twoway_cross_counts() -> TestResult {
 }
 
 #[test]
+fn tabulate_summarize_oneway_shows_group_statistics() -> TestResult {
+    let mut state = state()?;
+    let lines = run(&mut state, "tabulate g, sum(x)")?;
+    assert_eq!(
+        lines[3],
+        "          1 |          1.5    .7071068           2"
+    );
+    assert_eq!(
+        lines[4],
+        "          2 |     4.333333    1.527525           3"
+    );
+    assert_eq!(
+        lines[6],
+        "      Total |          3.2    1.923538           5"
+    );
+    let means = run(&mut state, "tabulate g, summarize(x) means")?;
+    assert_eq!(means[1], "          g |         Mean");
+    assert!(means[3].ends_with("1.5"));
+    Ok(())
+}
+
+#[test]
+fn tabulate_summarize_excludes_missing_values_of_the_variable() -> TestResult {
+    let mut state = DataState::new();
+    state.data.add_variable(
+        "g",
+        StorageType::Byte,
+        Arc::new(Int8Array::from(vec![1, 1, 1])),
+    )?;
+    state.data.add_variable(
+        "x",
+        StorageType::Double,
+        Arc::new(Float64Array::from(vec![
+            2.0,
+            4.0,
+            MissingCode::SYSTEM.double_sentinel(),
+        ])),
+    )?;
+    let lines = run(&mut state, "tabulate g, summarize(x) means obs")?;
+    assert_eq!(lines[3], "          1 |            3           2");
+    Ok(())
+}
+
+#[test]
+fn tabulate_summarize_twoway_has_total_row_and_column() -> TestResult {
+    let mut state = state()?;
+    let lines = run(&mut state, "tabulate g s, summarize(x) means")?;
+    assert_eq!(
+        lines[2],
+        "          g |           a          b |       Total"
+    );
+    assert_eq!(
+        lines[7],
+        "      Total |    2.666667          4 |         3.2"
+    );
+    assert_eq!(failure(&mut state, "tabulate g, summarize(s)"), 109);
+    Ok(())
+}
+
+#[test]
 fn tabstat_one_statistic_lists_variables_as_rows() -> TestResult {
     let mut state = state()?;
     let lines = run(&mut state, "tabstat x g")?;
