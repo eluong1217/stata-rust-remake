@@ -1,19 +1,23 @@
 use opendo_commands::{
     parse_bound, register_ado, register_aggregation, register_conversion, register_describe,
-    register_egen, register_files, register_generation, register_io, register_labels,
-    register_matrix, register_merge, register_porting, register_reshape, register_results,
-    register_sorting, register_statistics, register_structural, DataState, Registry,
+    register_egen, register_estout, register_files, register_generation, register_io,
+    register_labels, register_matrix, register_merge, register_porting, register_reshape,
+    register_results, register_sorting, register_statistics, register_structural, DataState,
+    Registry,
 };
 use opendo_data::Dataset;
 use opendo_eval::{evaluate, Column};
 use opendo_lang::{resolve_varlist, Context, Host, MacroScope, MacroStore, StataError};
 
-use crate::{register_binary, register_panel, register_postestimation, register_regress};
+use crate::{
+    register_binary, register_eststo, register_panel, register_postestimation, register_regress,
+};
 
 pub fn register_all(registry: &mut Registry<DataState>) {
     register_structural(registry);
     register_generation(registry);
     register_egen(registry);
+    register_estout(registry);
     register_sorting(registry);
     register_io(registry);
     register_files(registry);
@@ -31,6 +35,7 @@ pub fn register_all(registry: &mut Registry<DataState>) {
     register_binary(registry);
     register_panel(registry);
     register_postestimation(registry);
+    register_eststo(registry);
     register_ado(registry);
 }
 

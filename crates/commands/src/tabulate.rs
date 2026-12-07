@@ -16,7 +16,7 @@ const CELL_WIDTH: usize = 10;
 #[derive(Clone, PartialEq)]
 pub(crate) struct Category {
     order: f64,
-    text: String,
+    pub(crate) text: String,
     pub(crate) label: String,
 }
 

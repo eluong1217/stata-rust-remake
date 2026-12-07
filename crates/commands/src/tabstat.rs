@@ -11,8 +11,42 @@ const CELL_WIDTH: usize = 10;
 const VARIABLE_ROW_WIDTH: usize = 12;
 const STAT_ROW_WIDTH: usize = 8;
 const STAT_KEYS: [&str; 7] = ["statistics", "statistic", "stats", "stat", "sta", "st", "s"];
+const COLUMN_KEYS: [&str; 5] = ["columns", "column", "col", "co", "c"];
 
-fn statistic(moments: Option<&Moments>, name: &str) -> Option<f64> {
+pub(crate) fn requested_statistics(command: &Command) -> Result<Vec<String>, StataError> {
+    let stats: Vec<String> = STAT_KEYS
+        .iter()
+        .find_map(|key| option(command, key))
+        .and_then(|argument| argument.as_deref())
+        .map_or_else(
+            || vec!["mean".to_string()],
+            |text| text.split_whitespace().map(str::to_lowercase).collect(),
+        );
+    match stats.iter().find(|name| !is_known(name)) {
+        Some(bad) => Err(StataError::new(198, format!("unknown statistic: {bad}"))),
+        None => Ok(stats),
+    }
+}
+
+fn statistics_in_columns(command: &Command) -> Result<Option<bool>, StataError> {
+    let Some(text) = COLUMN_KEYS
+        .iter()
+        .find_map(|key| option(command, key))
+        .and_then(|argument| argument.as_deref())
+    else {
+        return Ok(None);
+    };
+    match text.trim() {
+        "s" | "st" | "sta" | "stat" | "stati" | "statis" | "statist" | "statisti" | "statistic"
+        | "statistics" => Ok(Some(true)),
+        "v" | "va" | "var" | "vari" | "varia" | "variab" | "variabl" | "variable" | "variables" => {
+            Ok(Some(false))
+        }
+        _ => Err(StataError::new(198, "option columns() invalid")),
+    }
+}
+
+pub(crate) fn statistic(moments: Option<&Moments>, name: &str) -> Option<f64> {
     let moments = moments?;
     let percent = |text: &str| {
         text.parse::<f64>()
@@ -116,23 +150,19 @@ impl StataCommand<DataState> for Tabstat {
             "s",
             "by",
             "nototal",
+            "columns",
+            "column",
+            "col",
+            "co",
+            "c",
         ];
         reject_options(command, &allowed)?;
         if command.arguments.trim().is_empty() {
             return Err(StataError::new(100, "varlist required"));
         }
         let names = names_or_all(command, &state.data)?;
-        let stats: Vec<String> = STAT_KEYS
-            .iter()
-            .find_map(|key| option(command, key))
-            .and_then(|argument| argument.as_deref())
-            .map_or_else(
-                || vec!["mean".to_string()],
-                |text| text.split_whitespace().map(str::to_lowercase).collect(),
-            );
-        if let Some(bad) = stats.iter().find(|name| !is_known(name)) {
-            return Err(StataError::new(198, format!("unknown statistic: {bad}")));
-        }
+        let stats = requested_statistics(command)?;
+        let statistics_across = statistics_in_columns(command)?.unwrap_or(stats.len() == 1);
         let selected = selected_rows(command, &state.data)?;
         let mut values = Vec::new();
         for name in &names {
@@ -218,7 +248,7 @@ impl StataCommand<DataState> for Tabstat {
                     .unwrap_or(STAT_ROW_WIDTH);
                 render(by, &variable_names, &blocks, width)
             }
-            _ if stats.len() == 1 => {
+            _ if statistics_across => {
                 let per_variable = cells_for(&groups[0].1);
                 let rows = variable_names
                     .iter()

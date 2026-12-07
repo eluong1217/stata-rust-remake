@@ -180,6 +180,10 @@ impl Parser<'_> {
             let close = self.matching_paren(self.pos)?;
             let arguments = self.slice(self.pos + 1, close);
             self.pos = close + 1;
+            let stored = stored_matrix(self.results, &self.slice(start, self.pos));
+            if let Some(matrix) = stored {
+                return Ok(Operand::Matrix(matrix.clone()));
+            }
             return match name.as_str() {
                 "I" => identity(&arguments, self.results),
                 "J" => constant(&arguments, self.results),
@@ -432,15 +436,27 @@ fn drop_matrices(state: &mut DataState, names: &[&str]) -> Result<(), StataError
     Ok(())
 }
 
+fn stored_matrix<'a>(results: &'a Results, name: &str) -> Option<&'a Matrix> {
+    let key = |prefix: &str| name.strip_prefix(prefix)?.strip_suffix(')');
+    let find = |store: &'a crate::ReturnStore, key: &str| {
+        store
+            .matrices
+            .iter()
+            .find(|(candidate, _)| candidate == key)
+            .map(|(_, matrix)| matrix)
+    };
+    match (key("e("), key("r(")) {
+        (Some(key), _) => find(&results.e, key),
+        (_, Some(key)) => find(&results.r, key),
+        _ => results.matrices.get(name),
+    }
+}
+
 fn list(state: &mut DataState, names: &[&str]) -> Result<(), StataError> {
     if names.len() != 1 {
         return Err(invalid_syntax());
     }
-    let matrix = state
-        .results
-        .matrices
-        .get(names[0])
-        .ok_or_else(|| not_found(names[0]))?;
+    let matrix = stored_matrix(&state.results, names[0]).ok_or_else(|| not_found(names[0]))?;
     let lines = list_lines(names[0], matrix);
     for line in lines {
         state.print(&line);

@@ -15,7 +15,7 @@ pub fn register_postestimation(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Estimates));
 }
 
-fn current(state: &DataState) -> Result<&EStore, StataError> {
+pub(crate) fn current(state: &DataState) -> Result<&EStore, StataError> {
     state
         .estimates
         .as_ref()

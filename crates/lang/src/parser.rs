@@ -439,7 +439,7 @@ fn abbreviates(word: &str, full: &str, minimum: usize) -> bool {
 }
 
 fn has_free_syntax(name: &str) -> bool {
-    const FREE_SYNTAX: [(&str, usize); 8] = [
+    const FREE_SYNTAX: [(&str, usize); 9] = [
         ("local", 3),
         ("global", 2),
         ("display", 2),
@@ -448,6 +448,7 @@ fn has_free_syntax(name: &str) -> bool {
         ("while", 5),
         ("if", 2),
         ("else", 4),
+        ("eststo", 6),
     ];
     FREE_SYNTAX
         .iter()
