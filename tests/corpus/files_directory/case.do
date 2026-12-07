@@ -1,7 +1,7 @@
+cd fixture
 pwd
-cd ..
-pwd
-cd files_directory
 ls
-type case.do
+ls *.txt
+type a.txt
+cd ..
 capture noisily cd no_such_directory
