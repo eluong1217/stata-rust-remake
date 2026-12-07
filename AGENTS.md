@@ -22,9 +22,3 @@ For each session:
 - No `unwrap()` or `expect()` in library crates. Use typed errors (`thiserror`), and report Stata-style `r()` codes at the runtime boundary.
 - Avoid `unsafe` unless a ticket justifies it.
 - Keep public APIs small. Each crate gets a short README.
-
-## Code style
-- Do not add code comments unless a ticket asks for them. Use clear names and small functions instead.
-- No `unwrap()` or `expect()` in library crates. Use typed errors (`thiserror`), and report Stata-style `r()` codes at the runtime boundary.
-- Avoid `unsafe` unless a ticket justifies it.
-- Keep public APIs small. Each crate gets a short README.

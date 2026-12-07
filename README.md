@@ -156,7 +156,7 @@ See the [roadmap](ROADMAP.md) and [ticket list](tickets.csv) for phases, depende
 
 ## Contributing
 
-Follow the [agent guide](AGENTS.md) to pick an eligible ticket, work on one ticket at a time, and run the workspace checks. The [clean-room rules](PROMPT.md#clean-room-rules-non-negotiable) limit sources to public format specifications, public behavior documentation, and output observed by running Stata, and prohibit copying, line-by-line paraphrasing, or decompiling StataCorp code, built-in `.ado` files, or help files. Maintainer-generated corpus outputs are the only Stata-authored files allowed in the repository.
+Follow the [agent guide](AGENTS.md) to pick an eligible ticket, work on one ticket at a time, and run the workspace checks. The [clean-room rules](AGENTS.md#clean-room-rules-non-negotiable) limit sources to public format specifications, public behavior documentation, and output observed by running Stata, and prohibit copying, line-by-line paraphrasing, or decompiling StataCorp code, built-in `.ado` files, or help files. Maintainer-generated corpus outputs are the only Stata-authored files allowed in the repository.
 
 ## Notes
 
