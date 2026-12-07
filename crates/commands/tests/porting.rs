@@ -2,10 +2,73 @@ use std::path::PathBuf;
 
 use opendo_commands::{register_porting, register_structural, DataState, Registry};
 use opendo_data::StorageType;
-use opendo_lang::Context;
+use opendo_eval::{evaluate, Column};
+use opendo_lang::{parse_expression, Context};
 use rust_xlsxwriter::Workbook;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+fn numbers(state: &DataState, name: &str) -> Result<Vec<Option<f64>>, Box<dyn std::error::Error>> {
+    match evaluate(&parse_expression(name)?, &state.data)? {
+        Column::Numeric(values) => Ok(values.iter().map(|v| v.as_number()).collect()),
+        Column::Text(_) => Err("text".into()),
+    }
+}
+
+fn texts(state: &DataState, name: &str) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    match evaluate(&parse_expression(name)?, &state.data)? {
+        Column::Text(values) => Ok(values),
+        Column::Numeric(_) => Err("numeric".into()),
+    }
+}
+
+const FIXED: &str = "101ann lee 2.5\n102   bo    \n103cy d    7\n";
+
+#[test]
+fn infix_reads_fixed_columns() -> TestResult {
+    let mut state = state("infix")?;
+    write(&state, "f.dat", FIXED)?;
+    run(
+        &mut state,
+        "infix int id 1-3 str name 4-10 x 11-14 using f.dat, clear",
+    )?;
+    assert_eq!(state.output, "(3 observations read)\n");
+    assert_eq!(
+        numbers(&state, "id")?,
+        [Some(101.0), Some(102.0), Some(103.0)]
+    );
+    assert_eq!(texts(&state, "name")?, ["ann lee", "bo", "cy d"]);
+    assert_eq!(numbers(&state, "x")?, [Some(2.5), None, Some(7.0)]);
+    assert_eq!(state.data.variable("id")?.storage_type(), StorageType::Int);
+    assert_eq!(
+        state.data.variable("name")?.storage_type(),
+        StorageType::Str(7)
+    );
+    assert_eq!(state.data.variable("x")?.storage_type(), StorageType::Float);
+    Ok(())
+}
+
+#[test]
+fn infix_selection_lines_and_clear() -> TestResult {
+    let mut state = state("infix_select")?;
+    write(&state, "f.dat", FIXED)?;
+    run(&mut state, "infix id 1-3 x 11-14 using f.dat in 2/3, clear")?;
+    assert_eq!(numbers(&state, "id")?, [Some(102.0), Some(103.0)]);
+    assert_eq!(rc(&mut state, "infix id 1-3 using f.dat"), Some(4));
+    run(
+        &mut state,
+        "infix id 1-3 x 11-14 using f.dat if id != 102, clear",
+    )?;
+    assert_eq!(numbers(&state, "id")?, [Some(101.0), Some(103.0)]);
+    run(
+        &mut state,
+        "infix #lines 3 id 1-3 2: str2 b 7-8 3: c 1 using f.dat, clear",
+    )?;
+    assert_eq!(numbers(&state, "id")?, [Some(101.0)]);
+    assert_eq!(texts(&state, "b")?, ["bo"]);
+    assert_eq!(numbers(&state, "c")?, [Some(1.0)]);
+    Ok(())
+}
 
 fn registry() -> Registry<DataState> {
     let mut registry = Registry::new();

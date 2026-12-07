@@ -1,7 +1,11 @@
 use std::fs;
 
 use calamine::{open_workbook_auto, Data, Reader};
-use opendo_data::{dataset_from_cells, read_delimited, write_delimited, Dataset, IoError};
+use opendo_data::{
+    dataset_from_cells, read_delimited, write_delimited, Dataset, IoError, MissingCode,
+    NumericValue, StorageType,
+};
+use opendo_eval::Column;
 use opendo_lang::{Command, Context, StataError};
 
 use crate::io::{data_error_io, options_text, resolve, split_selection, split_using};
@@ -10,11 +14,13 @@ use crate::select::{
     selected_rows,
 };
 use crate::state::DataState;
+use crate::support::add_column;
 use crate::{Registry, StataCommand};
 
 pub fn register_porting(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Import));
     registry.register(Box::new(Export));
+    registry.register(Box::new(Infix));
 }
 
 enum Kind {
@@ -290,6 +296,162 @@ impl StataCommand<DataState> for Export {
             .map_err(|_| StataError::new(603, format!("file {file} could not be opened")))?;
         if !context.quiet {
             state.print(&format!("file {file} saved"));
+        }
+        Ok(())
+    }
+}
+
+struct Field {
+    name: String,
+    storage: Option<StorageType>,
+    line: usize,
+    start: usize,
+    end: usize,
+}
+
+fn count(text: Option<&str>) -> Result<usize, StataError> {
+    text.and_then(|text| text.parse().ok())
+        .filter(|&n: &usize| n >= 1)
+        .ok_or_else(invalid_syntax)
+}
+
+fn columns(text: &str) -> Result<(usize, usize), StataError> {
+    let (start, end) = text.split_once('-').unwrap_or((text, text));
+    let (start, end) = (count(Some(start))?, count(Some(end))?);
+    if end < start {
+        return Err(invalid_syntax());
+    }
+    Ok((start, end))
+}
+
+fn infix_fields(spec: &str) -> Result<(usize, Vec<Field>), StataError> {
+    let mut tokens = spec.split_whitespace();
+    let mut lines = 1;
+    let mut line = 1;
+    let mut fields = Vec::new();
+    while let Some(token) = tokens.next() {
+        if token == "#lines" {
+            lines = count(tokens.next())?;
+            continue;
+        }
+        if let Some(pointer) = token.strip_suffix(':') {
+            line = count(Some(pointer))?;
+            continue;
+        }
+        let (storage, name) = match token {
+            "str" => (None, tokens.next()),
+            _ => match token.parse::<StorageType>() {
+                Ok(storage) => (Some(storage), tokens.next()),
+                Err(_) => (Some(StorageType::Float), Some(token)),
+            },
+        };
+        let name = name.ok_or_else(invalid_syntax)?;
+        let position = tokens.next().ok_or_else(invalid_syntax)?;
+        let (line, position) = match position.split_once(':') {
+            Some((pointer, rest)) => (count(Some(pointer))?, rest),
+            None => (line, position),
+        };
+        let (start, end) = columns(position)?;
+        fields.push(Field {
+            name: name.to_string(),
+            storage,
+            line,
+            start,
+            end,
+        });
+    }
+    if fields.is_empty() {
+        return Err(invalid_syntax());
+    }
+    let deepest = fields.iter().map(|field| field.line).max().unwrap_or(1);
+    Ok((lines.max(deepest), fields))
+}
+
+fn slice(line: &str, field: &Field) -> String {
+    let bytes = line.as_bytes();
+    let end = field.end.min(bytes.len());
+    let start = (field.start - 1).min(end);
+    String::from_utf8_lossy(&bytes[start..end])
+        .trim()
+        .to_string()
+}
+
+fn number(text: &str) -> NumericValue {
+    let plain = text.bytes().all(|b| b"0123456789+-.eE".contains(&b));
+    text.parse::<f64>()
+        .ok()
+        .filter(|n| plain && n.is_finite())
+        .map_or(
+            NumericValue::missing(MissingCode::SYSTEM),
+            NumericValue::from_f64,
+        )
+}
+
+fn infix_column(records: &[&[&str]], field: &Field) -> (StorageType, Column) {
+    let texts = records.iter().map(|record| {
+        record
+            .get(field.line - 1)
+            .map_or(String::new(), |line| slice(line, field))
+    });
+    match field.storage {
+        Some(storage) if storage.is_numeric() => (
+            storage,
+            Column::Numeric(texts.map(|text| number(&text)).collect()),
+        ),
+        storage => {
+            let width = u16::try_from(field.end - field.start + 1).unwrap_or(u16::MAX);
+            let storage = storage.unwrap_or(StorageType::Str(width));
+            (storage, Column::Text(texts.collect()))
+        }
+    }
+}
+
+struct Infix;
+
+impl StataCommand<DataState> for Infix {
+    fn name(&self) -> &'static str {
+        "infix"
+    }
+    fn min_abbrev(&self) -> usize {
+        5
+    }
+    fn syntax(&self) -> &'static str {
+        "[#lines #] [#:] [type] varname #[-#] ... using filename [if] [in] [, clear]"
+    }
+    fn run(
+        &self,
+        command: &Command,
+        state: &mut DataState,
+        context: Context,
+    ) -> Result<(), StataError> {
+        reject_options(command, &["clear"])?;
+        let (spec, file) = split_using(options_text(command));
+        let spec = spec.ok_or_else(invalid_syntax)?;
+        let file = unquote(split_selection(file).0);
+        if file.is_empty() {
+            return Err(StataError::new(100, "filename required"));
+        }
+        let (lines, fields) = infix_fields(spec)?;
+        guard_replace(state, command)?;
+        let text = fs::read_to_string(resolve(state, file))
+            .map_err(|error| io_error(file, IoError::Io(error)))?;
+        let all: Vec<&str> = text.lines().collect();
+        let records: Vec<&[&str]> = all.chunks(lines).collect();
+        let mut data = Dataset::with_observations(records.len());
+        for field in &fields {
+            let (storage, column) = infix_column(&records, field);
+            add_column(&mut data, &field.name, storage, column)?;
+        }
+        if has_row_selection(command) {
+            let rows = selected_rows(command, &data)?;
+            data.retain_rows(&rows).map_err(data_error)?;
+        }
+        let observations = data.n_obs();
+        install(state, data, file);
+        state.source = None;
+        state.changed = true;
+        if !context.quiet {
+            state.print(&format!("({observations} observations read)"));
         }
         Ok(())
     }
