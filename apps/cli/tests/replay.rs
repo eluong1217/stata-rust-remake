@@ -3,7 +3,7 @@ use std::path::Path;
 
 use opendo_cli::run_do;
 
-const CASES: [&str; 9] = [
+const CASES: [&str; 10] = [
     "ttest_variants",
     "tabulate_percentages",
     "recode_rules",
@@ -13,6 +13,7 @@ const CASES: [&str; 9] = [
     "tabulate_summarize",
     "e_sample",
     "logit_probit_factor",
+    "collapse_weights",
 ];
 const PLACEHOLDER: &str = "NEEDS_STATA_OUTPUT";
 

@@ -130,6 +130,110 @@ fn collapse_errors() -> TestResult {
     Ok(())
 }
 
+fn numeric_state(
+    columns: &[(&str, Vec<Option<f64>>)],
+) -> Result<DataState, Box<dyn std::error::Error>> {
+    let mut state = DataState::new();
+    for (name, values) in columns {
+        state.data.add_variable(
+            name,
+            StorageType::Double,
+            Arc::new(Float64Array::from(values.clone())),
+        )?;
+    }
+    Ok(state)
+}
+
+fn weighted_state() -> Result<DataState, Box<dyn std::error::Error>> {
+    numeric_state(&[
+        (
+            "g",
+            vec![Some(1.0), Some(1.0), Some(1.0), Some(2.0), Some(2.0)],
+        ),
+        ("x", vec![Some(1.0), Some(2.0), Some(4.0), Some(3.0), None]),
+        (
+            "w",
+            vec![Some(1.0), Some(2.0), Some(3.0), Some(2.0), Some(5.0)],
+        ),
+    ])
+}
+
+fn expanded_state() -> Result<DataState, Box<dyn std::error::Error>> {
+    let source = weighted_state()?;
+    let (g, x, w) = (
+        numbers(&source, "g")?,
+        numbers(&source, "x")?,
+        numbers(&source, "w")?,
+    );
+    let mut rows = (Vec::new(), Vec::new());
+    for row in 0..g.len() {
+        for _ in 0..w[row].unwrap_or_default() as usize {
+            rows.0.push(g[row]);
+            rows.1.push(x[row]);
+        }
+    }
+    numeric_state(&[("g", rows.0), ("x", rows.1)])
+}
+
+const SPEC: &str = "(mean) m=x (sum) t=x (count) n=x (sd) sd=x (median) med=x (rawsum) raw=x";
+
+fn assert_close(actual: Vec<Option<f64>>, expected: &[Option<f64>]) {
+    assert_eq!(actual.len(), expected.len());
+    for (a, e) in actual.iter().zip(expected) {
+        match (a, e) {
+            (Some(a), Some(e)) => assert!((a - e).abs() < 1e-9, "{a} vs {e}"),
+            _ => assert_eq!(a, e),
+        }
+    }
+}
+
+#[test]
+fn collapse_analytic_and_probability_weights_use_weighted_means() -> TestResult {
+    for (word, sum, count) in [("aw", 17.0 / 2.0, 3.0), ("pw", 17.0, 6.0)] {
+        let mut state = weighted_state()?;
+        let line =
+            format!("collapse (mean) m=x (sum) t=x (count) n=x (rawsum) raw=x [{word}=w], by(g)");
+        run(&mut state, &line).map_err(|e| format!("{e:?}"))?;
+        assert_close(numbers(&state, "m")?, &[Some(17.0 / 6.0), Some(3.0)]);
+        assert_close(numbers(&state, "t")?[..1].to_vec(), &[Some(sum)]);
+        assert_close(numbers(&state, "n")?[..1].to_vec(), &[Some(count)]);
+        assert_close(numbers(&state, "raw")?, &[Some(7.0), Some(3.0)]);
+    }
+    let mut state = weighted_state()?;
+    run(&mut state, "collapse (mean) m=x [weight=w], by(g)").map_err(|e| format!("{e:?}"))?;
+    assert_close(numbers(&state, "m")?, &[Some(17.0 / 6.0), Some(3.0)]);
+    Ok(())
+}
+
+#[test]
+fn collapse_frequency_weights_match_expanded_data() -> TestResult {
+    let mut weighted = weighted_state()?;
+    run(&mut weighted, &format!("collapse {SPEC} [fw=w], by(g)")).map_err(|e| format!("{e:?}"))?;
+    let mut expanded = expanded_state()?;
+    run(&mut expanded, &format!("collapse {SPEC}, by(g)")).map_err(|e| format!("{e:?}"))?;
+    for name in ["m", "t", "n", "sd", "med"] {
+        assert_close(numbers(&weighted, name)?, &numbers(&expanded, name)?);
+    }
+    assert_close(numbers(&weighted, "raw")?, &[Some(7.0), Some(3.0)]);
+    Ok(())
+}
+
+#[test]
+fn collapse_rejects_excluded_weighted_statistics_and_bad_weights() -> TestResult {
+    let rc = |line: &str| -> Result<Option<i32>, Box<dyn std::error::Error>> {
+        let mut state = weighted_state()?;
+        Ok(run(&mut state, line).err().map(|e| e.0))
+    };
+    assert_eq!(rc("collapse (sd) x [pw=w]")?, Some(135));
+    assert_eq!(rc("collapse (semean) x [pw=w]")?, Some(135));
+    assert_eq!(rc("collapse (semean) x [iw=w]")?, Some(135));
+    assert_eq!(rc("collapse (sd) x [iw=w]")?, None);
+    assert_eq!(rc("collapse (mean) x [fw=w/2]")?, Some(401));
+    assert_eq!(rc("collapse (mean) x [aw=-w]")?, Some(402));
+    assert_eq!(rc("collapse (mean) x [iw=-w]")?, None);
+    Ok(())
+}
+
 #[test]
 fn contract_counts_combinations() -> TestResult {
     let mut state = state()?;

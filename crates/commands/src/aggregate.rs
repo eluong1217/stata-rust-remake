@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
 use opendo_data::{Dataset, MissingCode, NumericValue, StorageType};
+use opendo_eval::evaluate;
 use opendo_eval::Column;
-use opendo_lang::{Command, Context, StataError};
+use opendo_lang::{parse_expression, Command, Context, StataError, WeightKind};
 
 use crate::select::{
-    data_error, has_arguments, invalid_syntax, plural, resolve_names, selected_rows,
+    data_error, eval_error, has_arguments, invalid_syntax, plural, resolve_names, selected_rows,
     varlist_required,
 };
 use crate::state::DataState;
@@ -25,6 +26,7 @@ pub fn register_aggregation(registry: &mut Registry<DataState>) {
 enum Stat {
     Mean,
     Sum,
+    RawSum,
     Count,
     Min,
     Max,
@@ -42,7 +44,8 @@ impl Stat {
     fn parse(text: &str) -> Result<Stat, StataError> {
         let stat = match text {
             "mean" => Stat::Mean,
-            "sum" | "rawsum" => Stat::Sum,
+            "sum" => Stat::Sum,
+            "rawsum" => Stat::RawSum,
             "count" => Stat::Count,
             "min" => Stat::Min,
             "max" => Stat::Max,
@@ -80,7 +83,7 @@ impl Stat {
     fn result_storage(self, source: StorageType) -> StorageType {
         match self {
             Stat::Count => StorageType::Long,
-            Stat::Sum => StorageType::Double,
+            Stat::Sum | Stat::RawSum => StorageType::Double,
             _ if self.keeps_source_type() => source,
             _ if source == StorageType::Double => StorageType::Double,
             _ => StorageType::Float,
@@ -143,47 +146,98 @@ fn system_missing() -> NumericValue {
     NumericValue::missing(MissingCode::SYSTEM)
 }
 
-fn percentile(values: &[f64], percent: usize) -> Option<f64> {
-    let mut sorted = values.to_vec();
-    sorted.sort_by(f64::total_cmp);
-    let scaled = sorted.len() * percent;
-    let index = scaled / 100;
-    if sorted.is_empty() {
-        None
-    } else if scaled % 100 == 0 {
-        Some((sorted.get(index.checked_sub(1)?)? + sorted.get(index)?) / 2.0)
-    } else {
-        sorted.get(index).copied()
+fn percentile(pairs: &[(f64, f64)], percent: usize) -> Option<f64> {
+    let mut sorted = pairs.to_vec();
+    sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let total: f64 = sorted.iter().map(|p| p.1).sum();
+    let target = total * percent as f64 / 100.0;
+    let mut cumulative = 0.0;
+    for (index, &(value, weight)) in sorted.iter().enumerate() {
+        cumulative += weight;
+        if cumulative == target {
+            return Some((value + sorted.get(index + 1)?.0) / 2.0);
+        }
+        if cumulative > target {
+            return Some(value);
+        }
+    }
+    None
+}
+
+struct Moments {
+    weight: f64,
+    effective: f64,
+    weighted_sum: f64,
+}
+
+impl Moments {
+    fn new(pairs: &[(f64, f64)], kind: Option<WeightKind>) -> Moments {
+        let weight: f64 = pairs.iter().map(|p| p.1).sum();
+        let effective = match kind {
+            Some(WeightKind::Analytic) => pairs.len() as f64,
+            _ => weight,
+        };
+        Moments {
+            weight,
+            effective,
+            weighted_sum: pairs.iter().map(|(x, w)| x * w).sum(),
+        }
+    }
+
+    fn mean(&self) -> Option<f64> {
+        (self.weight != 0.0).then(|| self.weighted_sum / self.weight)
+    }
+
+    fn sum(&self) -> f64 {
+        if self.effective == self.weight {
+            self.weighted_sum
+        } else {
+            self.weighted_sum * self.effective / self.weight
+        }
+    }
+
+    fn standard_deviation(&self, pairs: &[(f64, f64)]) -> Option<f64> {
+        let mean = self.mean()?;
+        if self.effective <= 1.0 {
+            return None;
+        }
+        let squares: f64 = pairs.iter().map(|(x, w)| w * (x - mean).powi(2)).sum();
+        let scale = self.effective / self.weight;
+        Some((squares * scale / (self.effective - 1.0)).sqrt())
     }
 }
 
-fn standard_deviation(values: &[f64]) -> Option<f64> {
-    let count = values.len() as f64;
-    if values.len() < 2 {
-        return None;
-    }
-    let mean = values.iter().sum::<f64>() / count;
-    let squares: f64 = values.iter().map(|v| (v - mean).powi(2)).sum();
-    Some((squares / (count - 1.0)).sqrt())
-}
-
-fn numeric_stat(stat: Stat, values: &[NumericValue]) -> NumericValue {
-    let present: Vec<f64> = values.iter().filter_map(|v| v.as_number()).collect();
-    let count = present.len() as f64;
-    let sum: f64 = present.iter().sum();
+fn numeric_stat(
+    stat: Stat,
+    values: &[NumericValue],
+    weights: &[f64],
+    kind: Option<WeightKind>,
+) -> NumericValue {
+    let pairs: Vec<(f64, f64)> = values
+        .iter()
+        .zip(weights)
+        .filter_map(|(v, &w)| v.as_number().map(|x| (x, w)))
+        .collect();
+    let present: Vec<f64> = pairs.iter().map(|p| p.0).collect();
+    let moments = Moments::new(&pairs, kind);
     let number = |value: Option<f64>| value.map_or_else(system_missing, NumericValue::from_f64);
     match stat {
-        Stat::Count => NumericValue::from_f64(count),
-        Stat::Sum => NumericValue::from_f64(sum),
-        Stat::Mean => number((!present.is_empty()).then(|| sum / count)),
+        Stat::Count => NumericValue::from_f64(moments.effective),
+        Stat::Sum => NumericValue::from_f64(moments.sum()),
+        Stat::RawSum => NumericValue::from_f64(present.iter().sum()),
+        Stat::Mean => number(moments.mean()),
         Stat::Min => number(present.iter().copied().reduce(f64::min)),
         Stat::Max => number(present.iter().copied().reduce(f64::max)),
-        Stat::Sd => number(standard_deviation(&present)),
-        Stat::Semean => number(standard_deviation(&present).map(|sd| sd / count.sqrt())),
-        Stat::Percentile(percent) => number(percentile(&present, percent)),
+        Stat::Sd => number(moments.standard_deviation(&pairs)),
+        Stat::Semean => number(
+            moments
+                .standard_deviation(&pairs)
+                .map(|sd| sd / moments.effective.sqrt()),
+        ),
+        Stat::Percentile(percent) => number(percentile(&pairs, percent)),
         Stat::Iqr => number(
-            percentile(&present, 75)
-                .zip(percentile(&present, 25))
+            percentile(&pairs, 75)
+                .zip(percentile(&pairs, 25))
                 .map(|(high, low)| high - low),
         ),
         Stat::First => values.first().copied().unwrap_or_else(system_missing),
@@ -213,13 +267,22 @@ fn text_stat(stat: Stat, values: &[String]) -> Result<String, StataError> {
     Ok(found.cloned().unwrap_or_default())
 }
 
-fn aggregate(stat: Stat, source: &Column, groups: &[Vec<usize>]) -> Result<Column, StataError> {
+fn aggregate(
+    stat: Stat,
+    source: &Column,
+    groups: &[Vec<usize>],
+    weighting: &Weighting,
+) -> Result<Column, StataError> {
     match source {
         Column::Numeric(_) => Ok(Column::Numeric(
             groups
                 .iter()
                 .map(|group| match take(source, group) {
-                    Column::Numeric(values) => numeric_stat(stat, &values),
+                    Column::Numeric(values) => {
+                        let weights: Vec<f64> =
+                            group.iter().map(|&row| weighting.values[row]).collect();
+                        numeric_stat(stat, &values, &weights, weighting.kind)
+                    }
                     Column::Text(_) => system_missing(),
                 })
                 .collect(),
@@ -283,6 +346,85 @@ fn blank_missing_rows(selected: &mut [bool], values: &Column) {
     }
 }
 
+struct Weighting {
+    kind: Option<WeightKind>,
+    values: Vec<f64>,
+}
+
+fn weight_word(kind: WeightKind) -> &'static str {
+    match kind {
+        WeightKind::Frequency => "fweight",
+        WeightKind::Probability => "pweight",
+        WeightKind::Importance => "iweight",
+        WeightKind::Analytic | WeightKind::Unspecified => "aweight",
+    }
+}
+
+fn check_weight_value(kind: WeightKind, value: f64) -> Result<(), StataError> {
+    if value < 0.0 && kind != WeightKind::Importance {
+        return Err(StataError::new(402, "negative weights encountered"));
+    }
+    if kind == WeightKind::Frequency && value.fract() != 0.0 {
+        return Err(StataError::new(
+            401,
+            "may not use noninteger frequency weights",
+        ));
+    }
+    Ok(())
+}
+
+fn check_weighted_stats(kind: WeightKind, items: &[Item]) -> Result<(), StataError> {
+    let excluded = |stat: Stat| match kind {
+        WeightKind::Probability => matches!(stat, Stat::Sd | Stat::Semean),
+        WeightKind::Importance => stat == Stat::Semean,
+        _ => false,
+    };
+    if items.iter().any(|item| excluded(item.stat)) {
+        return Err(StataError::new(
+            135,
+            format!("not possible with {}ed data", weight_word(kind)),
+        ));
+    }
+    Ok(())
+}
+
+fn collapse_weighting(
+    command: &Command,
+    data: &Dataset,
+    items: &[Item],
+    selected: &mut [bool],
+) -> Result<Weighting, StataError> {
+    let Some(weight) = &command.weight else {
+        return Ok(Weighting {
+            kind: None,
+            values: vec![1.0; data.n_obs()],
+        });
+    };
+    let kind = match weight.kind {
+        WeightKind::Unspecified => WeightKind::Analytic,
+        other => other,
+    };
+    check_weighted_stats(kind, items)?;
+    let expr =
+        parse_expression(&weight.exp).map_err(|error| StataError::new(198, error.to_string()))?;
+    let Column::Numeric(numbers) = evaluate(&expr, data).map_err(eval_error)? else {
+        return Err(StataError::new(109, "type mismatch"));
+    };
+    let mut values = Vec::with_capacity(numbers.len());
+    for (chosen, number) in selected.iter_mut().zip(&numbers) {
+        let value = number.as_number();
+        *chosen = *chosen && value.is_some();
+        if *chosen {
+            check_weight_value(kind, value.unwrap_or_default())?;
+        }
+        values.push(value.unwrap_or_default());
+    }
+    Ok(Weighting {
+        kind: Some(kind),
+        values,
+    })
+}
+
 struct Collapse;
 
 impl StataCommand<DataState> for Collapse {
@@ -293,7 +435,7 @@ impl StataCommand<DataState> for Collapse {
         4
     }
     fn syntax(&self) -> &'static str {
-        "clist [if] [in] [, by(varlist) cw fast]"
+        "clist [if] [in] [weight] [, by(varlist) cw fast]"
     }
     fn run(
         &self,
@@ -302,9 +444,6 @@ impl StataCommand<DataState> for Collapse {
         _context: Context,
     ) -> Result<(), StataError> {
         check_options(command, &[("by", 2), ("cw", 2), ("fast", 4)])?;
-        if command.weight.is_some() {
-            return Err(StataError::new(101, "weights not allowed"));
-        }
         let spec = match &command.exp {
             Some(exp) => format!("{} = {exp}", command.arguments),
             None => command.arguments.clone(),
@@ -320,6 +459,7 @@ impl StataCommand<DataState> for Collapse {
                 blank_missing_rows(&mut selected, &column(&state.data, &item.source)?);
             }
         }
+        let weighting = collapse_weighting(command, &state.data, &items, &mut selected)?;
         let groups = group_rows(&state.data, &by, &selected)?;
         if groups.is_empty() {
             return Err(no_observations());
@@ -330,7 +470,7 @@ impl StataCommand<DataState> for Collapse {
         for item in &items {
             let source = column(&state.data, &item.source)?;
             let source_storage = state.data.storage_type(&item.source).map_err(data_error)?;
-            let combined = aggregate(item.stat, &source, &groups)?;
+            let combined = aggregate(item.stat, &source, &groups, &weighting)?;
             let storage = item.stat.result_storage(source_storage);
             add_column(&mut result, &item.target, storage, combined)?;
             if item.stat != Stat::Count {
