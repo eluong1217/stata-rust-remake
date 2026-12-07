@@ -6,10 +6,10 @@ use opendo_eval::{evaluate, Column};
 use opendo_lang::{Command, Context, Expr, StataError};
 
 use crate::select::{
-    data_error, eval_error, invalid_syntax, option, plural, reject_options, resolve_names,
-    selected_rows, varlist_required,
+    data_error, eval_error, invalid_syntax, plural, resolve_names, selected_rows, varlist_required,
 };
 use crate::state::DataState;
+use crate::support::{check_options, find_option, option_text};
 use crate::{Registry, StataCommand};
 
 pub fn register_recode(registry: &mut Registry<DataState>) {
@@ -182,9 +182,9 @@ fn value_label_entries(rules: &[Rule]) -> BTreeMap<i32, String> {
 }
 
 fn output_names(command: &Command, inputs: &[String]) -> Result<Vec<String>, StataError> {
-    let generate = option(command, "generate").and_then(Option::as_deref);
-    let prefix = option(command, "prefix").and_then(Option::as_deref);
-    match (generate, prefix) {
+    let generate = option_text(command, "generate", 3).filter(|text| !text.is_empty());
+    let prefix = option_text(command, "prefix", 3).filter(|text| !text.is_empty());
+    match (generate.as_deref(), prefix.as_deref()) {
         (Some(_), Some(_)) => Err(invalid_syntax()),
         (Some(names), None) => {
             let names: Vec<String> = names.split_whitespace().map(str::to_string).collect();
@@ -220,9 +220,15 @@ impl StataCommand<DataState> for Recode {
         state: &mut DataState,
         context: Context,
     ) -> Result<(), StataError> {
-        reject_options(
+        check_options(
             command,
-            &["generate", "prefix", "copyrest", "test", "label"],
+            &[
+                ("generate", 3),
+                ("prefix", 3),
+                ("copyrest", 4),
+                ("test", 4),
+                ("label", 5),
+            ],
         )?;
         let (varlist, rules) = split_rules(&command.arguments)?;
         if varlist.trim().is_empty() {
@@ -231,8 +237,8 @@ impl StataCommand<DataState> for Recode {
         let inputs = resolve_names(varlist, &state.data)?;
         let outputs = output_names(command, &inputs)?;
         let in_place = outputs == inputs;
-        let copyrest = in_place || option(command, "copyrest").is_some();
-        let test = option(command, "test").is_some();
+        let copyrest = in_place || find_option(command, "copyrest", 4).is_some();
+        let test = find_option(command, "test", 4).is_some();
         let selected = selected_rows(command, &state.data)?;
         let mut computed = Vec::new();
         for (input, output) in inputs.iter().zip(&outputs) {
@@ -260,10 +266,9 @@ impl StataCommand<DataState> for Recode {
         let label_name = if labels.is_empty() {
             None
         } else {
-            option(command, "label")
-                .and_then(Option::as_deref)
-                .or(outputs.first().map(String::as_str))
-                .map(str::to_string)
+            option_text(command, "label", 5)
+                .filter(|text| !text.is_empty())
+                .or_else(|| outputs.first().cloned())
         };
         for (input, output, storage, array, differences) in computed {
             if in_place {
