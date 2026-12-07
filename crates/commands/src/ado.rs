@@ -302,6 +302,85 @@ fn input_tokens(line: &str) -> Result<Vec<String>, StataError> {
     Ok(tokens)
 }
 
+fn is_permanently(text: &str) -> bool {
+    let word = text.trim();
+    word.len() >= 4 && "permanently".starts_with(word)
+}
+
+fn set_option(option: &str, values: &[&str], state: &mut DataState) -> Result<(), StataError> {
+    let value = match (option, values) {
+        ("more" | "varabbrev" | "trace" | "rmsg", [word @ ("on" | "off")]) => word.to_string(),
+        ("more" | "varabbrev" | "trace" | "rmsg", [_]) => {
+            return Err(StataError::new(
+                198,
+                format!("set {option} requires on or off"),
+            ))
+        }
+        ("seed", [word]) => valid_seed(word)?,
+        ("level", [word]) => valid_level(word)?,
+        ("linesize" | "matsize" | "maxvar", [word]) => valid_count(option, word)?,
+        ("memory", [word]) => valid_memory(word)?,
+        ("type", [word @ ("float" | "double")]) => word.to_string(),
+        ("logtype", [word @ ("text" | "smcl")]) => word.to_string(),
+        ("emptycells", [word @ ("keep" | "drop")]) => word.to_string(),
+        ("type" | "logtype" | "emptycells", [_]) => return Err(invalid_value(option)),
+        ("scheme", [word]) => word.to_string(),
+        ("cformat" | "pformat" | "sformat", []) => String::new(),
+        ("cformat" | "pformat" | "sformat", [word]) if word.starts_with('%') => word.to_string(),
+        (
+            "more" | "varabbrev" | "trace" | "rmsg" | "seed" | "level" | "linesize" | "matsize"
+            | "maxvar" | "memory" | "type" | "logtype" | "emptycells" | "scheme" | "cformat"
+            | "pformat" | "sformat",
+            _,
+        ) => return Err(invalid_syntax()),
+        _ => {
+            return Err(StataError::new(
+                198,
+                format!("set {option} not implemented"),
+            ))
+        }
+    };
+    state.settings.insert(option.to_string(), value);
+    Ok(())
+}
+
+fn invalid_value(option: &str) -> StataError {
+    StataError::new(198, format!("invalid set {option} value"))
+}
+
+fn valid_seed(word: &str) -> Result<String, StataError> {
+    word.parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite())
+        .map(|_| word.to_string())
+        .ok_or_else(|| invalid_value("seed"))
+}
+
+fn valid_level(word: &str) -> Result<String, StataError> {
+    word.parse::<f64>()
+        .ok()
+        .filter(|n| (10.0..=99.99).contains(n))
+        .map(|_| word.to_string())
+        .ok_or_else(|| StataError::new(198, "level must be between 10 and 99.99"))
+}
+
+fn valid_count(option: &str, word: &str) -> Result<String, StataError> {
+    word.parse::<u32>()
+        .map(|_| word.to_string())
+        .map_err(|_| invalid_value(option))
+}
+
+fn valid_memory(word: &str) -> Result<String, StataError> {
+    let digits = word.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+    let unit = word[digits.len()..].to_ascii_lowercase();
+    let unit_ok = matches!(unit.as_str(), "" | "b" | "k" | "m" | "g");
+    if unit_ok && digits.parse::<f64>().is_ok_and(|n| n >= 0.0) {
+        Ok(word.to_string())
+    } else {
+        Err(invalid_value("memory"))
+    }
+}
+
 struct SetObs;
 
 impl StataCommand<DataState> for SetObs {
@@ -320,13 +399,21 @@ impl StataCommand<DataState> for SetObs {
         state: &mut DataState,
         _context: Context,
     ) -> Result<(), StataError> {
-        let words: Vec<&str> = command.raw.split_whitespace().collect();
-        let [option, count] = words[..] else {
+        let raw = match command.raw.split_once(',') {
+            Some((head, tail)) if is_permanently(tail) => head,
+            Some(_) => return Err(invalid_syntax()),
+            None => command.raw.as_str(),
+        };
+        let words: Vec<&str> = raw.split_whitespace().collect();
+        let Some((&option, values)) = words.split_first() else {
             return Err(invalid_syntax());
         };
         if option != "obs" {
-            return Err(StataError::new(198, "set option not implemented"));
+            return set_option(option, values, state);
         }
+        let [count] = values else {
+            return Err(invalid_syntax());
+        };
         let target = match input_number(count, state)?.as_number() {
             Some(n) if n >= 0.0 && n.fract() == 0.0 => n as usize,
             _ => return Err(StataError::new(198, "invalid number of observations")),
