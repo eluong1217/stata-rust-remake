@@ -63,12 +63,22 @@ pub fn layout(text: &str) -> LayoutJob {
     for (line, kind) in text.split_inclusive('\n').zip(kinds) {
         match kind {
             LineKind::Echo => {
-                job.append(&line[..1], 0.0, format(theme::PROMPT));
-                job.append(&line[1..], 0.0, format(theme::COMMAND));
+                let command = &line[1..];
+                let leading = command.len() - command.trim_start().len();
+                let end = command[leading..]
+                    .find(char::is_whitespace)
+                    .map_or(command.len(), |end| leading + end);
+                job.append(">", 0.0, format(theme::PROMPT));
+                job.append(&command[..end], 0.0, format(theme::COMMAND));
+                job.append(&command[end..], 0.0, format(theme::TEXT));
             }
             LineKind::Error => job.append(line, 0.0, format(theme::ERROR)),
             LineKind::TableHeader => job.append(line, 0.0, format(theme::TABLE_HEADER)),
-            LineKind::TableRow => job.append(line, 0.0, format(theme::TABLE_NUMBER)),
+            LineKind::TableRow => {
+                let columns = line.find('|').map_or(0, |separator| separator + 1);
+                job.append(&line[..columns], 0.0, format(theme::TABLE_HEADER));
+                job.append(&line[columns..], 0.0, format(theme::TABLE_NUMBER));
+            }
             LineKind::Plain => job.append(line, 0.0, format(theme::TEXT)),
         }
     }
@@ -109,8 +119,14 @@ mod tests {
     }
 
     #[test]
-    fn layout_keeps_text_exactly() {
-        let text = ". a\n  x |  1.5\n\nr(1);\n";
-        assert_eq!(layout(text).text, text);
+    fn layout_changes_only_the_visible_echo_prompt() {
+        let text = ". regress y x\n  x |  1.5\n\nr(1);\n";
+        let job = layout(text);
+        assert_eq!(job.text, "> regress y x\n  x |  1.5\n\nr(1);\n");
+        assert_eq!(job.sections[0].format.color, theme::PROMPT);
+        assert_eq!(job.sections[1].format.color, theme::COMMAND);
+        assert_eq!(job.sections[2].format.color, theme::TEXT);
+        assert_eq!(job.sections[3].format.color, theme::TABLE_HEADER);
+        assert_eq!(job.sections[4].format.color, theme::TABLE_NUMBER);
     }
 }

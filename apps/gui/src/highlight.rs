@@ -1,5 +1,9 @@
 use std::ops::Range;
 
+use eframe::egui::{text::LayoutJob, Color32, FontId, TextFormat};
+
+use crate::theme;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Plain,
@@ -91,6 +95,32 @@ pub fn highlight(
     spans
 }
 
+pub fn layout(text: &str, font_size: f32, is_command: &dyn Fn(&str) -> bool) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    let mut in_block = false;
+    for line in text.split_inclusive('\n') {
+        for (range, kind) in highlight(line, &mut in_block, is_command) {
+            job.append(
+                &line[range],
+                0.0,
+                TextFormat::simple(FontId::monospace(font_size), color(kind)),
+            );
+        }
+    }
+    job
+}
+
+fn color(kind: Kind) -> Color32 {
+    match kind {
+        Kind::Plain => theme::TEXT,
+        Kind::Command => theme::COMMAND,
+        Kind::Comment => theme::COMMENT,
+        Kind::Text => theme::STRING,
+        Kind::Macro => theme::MACRO,
+        Kind::Number => theme::TABLE_NUMBER,
+    }
+}
+
 fn macro_len(rest: &str) -> usize {
     match rest.find(|c: char| c == '\'' || c.is_whitespace()) {
         Some(end) if rest.as_bytes()[end] == b'\'' => end + 1,
@@ -137,6 +167,27 @@ mod tests {
         assert!(block);
         assert_eq!(kinds("still */ summarize", &mut block)[0].1, Kind::Comment);
         assert!(!block);
+    }
+
+    #[test]
+    fn command_layout_preserves_input_and_colors_tokens() {
+        let source = "display 42 \"ok\"";
+        let job = layout(source, theme::RESULTS_FONT_SIZE, &|word| word == "display");
+        assert_eq!(job.text, source);
+        let tokens: Vec<_> = job
+            .sections
+            .iter()
+            .map(|section| (&job.text[section.byte_range.clone()], section.format.color))
+            .filter(|(text, _)| !text.trim().is_empty())
+            .collect();
+        assert_eq!(
+            tokens,
+            [
+                ("display", theme::COMMAND),
+                ("42", theme::TABLE_NUMBER),
+                ("\"ok\"", theme::STRING)
+            ]
+        );
     }
 
     #[test]

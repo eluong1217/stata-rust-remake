@@ -34,6 +34,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size(theme::WINDOW_SIZE)
+            .with_min_inner_size([640.0, 380.0])
             .with_title(window_title(None)),
         ..Default::default()
     };

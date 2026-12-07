@@ -1,78 +1,6 @@
-use eframe::egui::{self, text::LayoutJob, Align, FontId, Layout, RichText, TextFormat};
+use eframe::egui::{self, RichText};
 
-use crate::results;
-use crate::shell::{HistoryEntry, VariableRow};
-use crate::theme;
-
-const RUN_BUTTON_WIDTH: f32 = 70.0;
-const CHECK: &str = "OK";
-const CROSS: &str = "Error";
-
-pub fn history_job(entry: &HistoryEntry) -> LayoutJob {
-    let mut job = LayoutJob::default();
-    let (glyph, color) = if entry.rc == 0 {
-        (CHECK, theme::OK)
-    } else {
-        (CROSS, theme::ERROR)
-    };
-    job.append(
-        &format!("{glyph} "),
-        0.0,
-        TextFormat::simple(FontId::proportional(13.0), color),
-    );
-    job.append(
-        &format!("{}\n", entry.time),
-        0.0,
-        TextFormat::simple(FontId::proportional(12.0), theme::TEXT_DIM),
-    );
-    job.append(
-        &entry.command,
-        0.0,
-        TextFormat::simple(FontId::monospace(13.0), theme::TEXT),
-    );
-    job
-}
-
-pub fn history(
-    ui: &mut egui::Ui,
-    entries: &[HistoryEntry],
-    selected: &mut Option<usize>,
-    input: &mut String,
-) -> Option<String> {
-    theme::panel_title(ui, "History");
-    let mut rerun = None;
-    egui::ScrollArea::vertical()
-        .auto_shrink(false)
-        .stick_to_bottom(true)
-        .show(ui, |ui| {
-            ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
-                for (index, entry) in entries.iter().enumerate() {
-                    let response =
-                        ui.selectable_label(*selected == Some(index), history_job(entry));
-                    let response = if entry.rc == 0 {
-                        response
-                    } else {
-                        response.on_hover_text(format!("{} r({})", entry.message, entry.rc))
-                    };
-                    if response.clicked() {
-                        *selected = Some(index);
-                        *input = entry.command.clone();
-                    }
-                    if response.double_clicked() {
-                        rerun = Some(entry.command.clone());
-                    }
-                }
-            });
-        });
-    rerun
-}
-
-pub fn status_bar(ui: &mut egui::Ui, last_error: Option<&str>) {
-    match last_error {
-        Some(error) => ui.label(RichText::new(error).color(theme::ERROR)),
-        None => ui.label("Ready"),
-    };
-}
+use crate::{shell::VariableRow, theme};
 
 pub fn variables(ui: &mut egui::Ui, rows: &[VariableRow], selected: &mut Option<String>) {
     theme::panel_title(ui, "Variables");
@@ -109,6 +37,10 @@ pub fn properties(ui: &mut egui::Ui, rows: &[VariableRow], selected: &Option<Str
     let row = selected
         .as_deref()
         .and_then(|name| rows.iter().find(|r| r.name == name));
+    property_fields(ui, row);
+}
+
+pub fn property_fields(ui: &mut egui::Ui, row: Option<&VariableRow>) {
     egui::Grid::new("properties_grid")
         .num_columns(2)
         .show(ui, |ui| {
@@ -129,76 +61,4 @@ pub fn properties(ui: &mut egui::Ui, rows: &[VariableRow], selected: &Option<Str
                 ui.end_row();
             }
         });
-}
-
-pub fn results_view(ui: &mut egui::Ui, text: &str) {
-    theme::panel_title(ui, "Results");
-    theme::inset_frame().show(ui, |ui| {
-        egui::ScrollArea::both()
-            .auto_shrink(false)
-            .stick_to_bottom(true)
-            .show(ui, |ui| {
-                ui.add(
-                    egui::Label::new(results::layout(text)).wrap_mode(egui::TextWrapMode::Extend),
-                );
-            });
-    });
-}
-
-pub fn command(ui: &mut egui::Ui, input: &mut String) -> bool {
-    theme::panel_title(ui, "Command");
-    let mut submit = false;
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(".")
-                .monospace()
-                .size(theme::RESULTS_FONT_SIZE)
-                .color(theme::PROMPT),
-        );
-        let width = (ui.available_width() - RUN_BUTTON_WIDTH).max(50.0);
-        let response = ui.add(
-            egui::TextEdit::singleline(input)
-                .desired_width(width)
-                .font(egui::TextStyle::Monospace)
-                .hint_text("Command"),
-        );
-        if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-            submit = true;
-            response.request_focus();
-        }
-        if ui
-            .add_sized(
-                [RUN_BUTTON_WIDTH - theme::PANEL_GAP, 0.0],
-                egui::Button::new("Run"),
-            )
-            .clicked()
-        {
-            submit = true;
-        }
-    });
-    submit
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn entry(rc: i32) -> HistoryEntry {
-        HistoryEntry {
-            message: String::new(),
-            command: "count".to_string(),
-            time: "10:00:00".to_string(),
-            rc,
-        }
-    }
-
-    #[test]
-    fn history_job_shows_status_time_and_command() {
-        let ok = history_job(&entry(0));
-        assert_eq!(ok.text, "OK 10:00:00\ncount");
-        let failed = history_job(&entry(111));
-        assert!(failed.text.starts_with(CROSS));
-        assert_eq!(failed.sections[0].format.color, theme::ERROR);
-        assert_eq!(ok.sections[0].format.color, theme::OK);
-    }
 }

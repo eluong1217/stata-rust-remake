@@ -1,7 +1,6 @@
-use eframe::egui::{self, text::LayoutJob, Color32, FontId, TextFormat};
+use eframe::egui;
 
-use crate::highlight::{highlight, Kind};
-use crate::{shell::Shell, theme};
+use crate::{highlight, shell::Shell};
 
 #[derive(Default)]
 pub struct Editor {
@@ -27,32 +26,6 @@ pub fn selected_or_current_line(text: &str, range: Option<(usize, usize)>) -> St
         .position(|c| *c == '\n')
         .map_or(chars.len(), |p| start + p);
     chars[line_start..line_end].iter().collect()
-}
-
-fn color(kind: Kind) -> Color32 {
-    match kind {
-        Kind::Plain => theme::TEXT,
-        Kind::Command => theme::COMMAND,
-        Kind::Comment => theme::COMMENT,
-        Kind::Text => theme::STRING,
-        Kind::Macro => theme::MACRO,
-        Kind::Number => theme::TABLE_NUMBER,
-    }
-}
-
-fn layout_job(text: &str, shell: &Shell) -> LayoutJob {
-    let mut job = LayoutJob::default();
-    let mut in_block = false;
-    for line in text.split_inclusive('\n') {
-        for (range, kind) in highlight(line, &mut in_block, &|word| shell.is_command(word)) {
-            job.append(
-                &line[range],
-                0.0,
-                TextFormat::simple(FontId::monospace(13.0), color(kind)),
-            );
-        }
-    }
-    job
 }
 
 impl Editor {
@@ -118,7 +91,11 @@ impl Editor {
 
     pub fn show_code(&mut self, ui: &mut egui::Ui, shell: &Shell) {
         let mut layouter = |ui: &egui::Ui, text: &str, _wrap: f32| {
-            ui.fonts(|fonts| fonts.layout_job(layout_job(text, shell)))
+            ui.fonts(|fonts| {
+                fonts.layout_job(highlight::layout(text, 13.0, &|word| {
+                    shell.is_command(word)
+                }))
+            })
         };
         let output = egui::TextEdit::multiline(&mut self.text)
             .code_editor()

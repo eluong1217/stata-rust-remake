@@ -30,11 +30,15 @@ impl HistoryEntry {
 }
 
 fn now_text() -> String {
-    chrono::Local::now().format("%H:%M:%S").to_string()
+    chrono::Local::now().format("%I:%M:%S %p").to_string()
 }
 
 pub fn window_title(dataset: Option<&str>) -> String {
-    format!("OpenStata - [{}]", dataset.unwrap_or("untitled"))
+    format!(
+        "OpenStata (v{}) - [{}]",
+        env!("CARGO_PKG_VERSION"),
+        dataset.unwrap_or("untitled")
+    )
 }
 
 #[derive(Default)]
@@ -288,7 +292,7 @@ mod tests {
         assert_eq!(shell.history[0].rc, 0);
         assert_eq!(shell.history[1].rc, 199);
         assert_eq!(shell.history[1].command, "frobnicate");
-        assert_eq!(shell.history[1].time.len(), 8);
+        assert!(chrono::NaiveTime::parse_from_str(&shell.history[1].time, "%I:%M:%S %p").is_ok());
     }
 
     #[test]
@@ -322,8 +326,14 @@ mod tests {
 
     #[test]
     fn window_title_names_dataset_or_untitled() {
-        assert_eq!(window_title(None), "OpenStata - [untitled]");
-        assert_eq!(window_title(Some("auto.dta")), "OpenStata - [auto.dta]");
+        assert_eq!(
+            window_title(None),
+            concat!("OpenStata (v", env!("CARGO_PKG_VERSION"), ") - [untitled]")
+        );
+        assert_eq!(
+            window_title(Some("auto.dta")),
+            concat!("OpenStata (v", env!("CARGO_PKG_VERSION"), ") - [auto.dta]")
+        );
     }
 
     #[test]
