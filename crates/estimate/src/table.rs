@@ -6,7 +6,11 @@ pub(crate) const NAME_WIDTH: usize = 12;
 const RULE_WIDTH: usize = 78;
 
 fn scientific(x: f64) -> String {
-    let s = format!("{x:.3e}");
+    scientific_digits(x, 3)
+}
+
+pub(crate) fn scientific_digits(x: f64, digits: usize) -> String {
+    let s = format!("{x:.digits$e}");
     let (mantissa, exponent) = s.split_once('e').unwrap_or((&s, "0"));
     let exponent: i32 = exponent.parse().unwrap_or(0);
     let sign = if exponent < 0 { '-' } else { '+' };
@@ -106,20 +110,33 @@ pub(crate) fn table_head(depvar: &str, level: f64, statistic: char) -> Vec<Strin
 }
 
 pub fn coefficient_table(fit: &OlsFit, depvar: &str, names: &[String], level: f64) -> String {
-    let crit = t_quantile(1.0 - level / 100.0, fit.df_r as f64);
-    let mut out = table_head(depvar, level, 't');
+    let head = table_head(depvar, level, 't');
+    table_body(head, &fit.b, &fit.v, &fit.omitted, fit.df_r, names, level)
+}
+
+pub(crate) fn table_body(
+    head: Vec<String>,
+    b: &[f64],
+    v: &[Vec<f64>],
+    omitted: &[bool],
+    df_r: usize,
+    names: &[String],
+    level: f64,
+) -> String {
+    let crit = t_quantile(1.0 - level / 100.0, df_r as f64);
+    let mut out = head;
     for line in layout(names) {
         match line {
             Line::Separator => out.push(label_cell("")),
             Line::Header(text) => out.push(label_cell(&text)),
             Line::Row { index: i, label } => {
                 let label = label_cell(&label);
-                if fit.omitted[i] {
+                if omitted[i] {
                     out.push(format!("{label}{:>11}{:>11}", "0", "(omitted)"));
                     continue;
                 }
-                let se = fit.v[i][i].sqrt();
-                out.push(estimate_line(&label, fit.b[i], se, fit.df_r as f64, crit));
+                let se = v[i][i].sqrt();
+                out.push(estimate_line(&label, b[i], se, df_r as f64, crit));
             }
         }
     }
