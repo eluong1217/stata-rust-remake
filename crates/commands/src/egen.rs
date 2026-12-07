@@ -157,7 +157,10 @@ fn percentile_level(function: &str, command: &Command) -> Result<f64, StataError
     if level > 0.0 && level < 100.0 {
         Ok(level)
     } else {
-        Err(StataError::new(198, "p() must be between 0 and 100"))
+        Err(StataError::new(
+            198,
+            format!("p({level}) must be between 0 and 100"),
+        ))
     }
 }
 
@@ -424,6 +427,13 @@ impl StataCommand<DataState> for Egen {
             .data
             .add_variable(name, storage, array)
             .map_err(data_error)?;
+        if function == "std" {
+            state
+                .data
+                .variable_mut(name)
+                .map_err(data_error)?
+                .set_label(format!("Standardized values of ({argument})"));
+        }
         state.changed = true;
         if missing > 0 && !context.quiet {
             let count = plural(missing, "missing value", "missing values");

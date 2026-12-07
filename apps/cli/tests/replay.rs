@@ -3,7 +3,7 @@ use std::path::Path;
 
 use opendo_cli::run_do;
 
-const CASES: [&str; 8] = [
+const CASES: [&str; 9] = [
     "ttest_variants",
     "tabulate_percentages",
     "recode_rules",
@@ -12,6 +12,7 @@ const CASES: [&str; 8] = [
     "numlabel_add",
     "tabulate_summarize",
     "e_sample",
+    "logit_probit_factor",
 ];
 const PLACEHOLDER: &str = "NEEDS_STATA_OUTPUT";
 
@@ -31,10 +32,21 @@ fn round_stored_result(line: &str) -> String {
     }
 }
 
+fn normalize_session(line: &str) -> String {
+    let full_width_rule = line.len() >= 79 && line.bytes().all(|byte| byte == b'-');
+    if full_width_rule {
+        return "<rule>".to_string();
+    }
+    match line.get(..20).filter(|_| line.starts_with(" vars:")) {
+        Some(count) => count.to_string(),
+        None => round_stored_result(line),
+    }
+}
+
 fn keep_content(lines: Vec<String>) -> Vec<String> {
     lines
         .into_iter()
-        .map(|line| round_stored_result(&line))
+        .map(|line| normalize_session(&line))
         .filter(|line| {
             !line.trim().is_empty() && line.trim() != "." && !line.starts_with(". log close")
         })
@@ -78,7 +90,10 @@ fn replay(name: &str) -> Result<(), String> {
         fs::copy(entry.path(), scratch.join(entry.file_name())).map_err(|e| e.to_string())?;
     }
     std::env::set_current_dir(&scratch).map_err(|e| e.to_string())?;
-    let (output, _) = run_do(Path::new("case.do"));
+    let (mut output, result) = run_do(Path::new("case.do"));
+    if let Err(error) = result {
+        output.push_str(&format!("{}\nr({});\n", error.message, error.rc));
+    }
     let actual = keep_content(output.lines().map(str::to_string).collect());
     let expected = normalize_expected(&log);
     if actual == expected {

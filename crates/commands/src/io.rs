@@ -42,11 +42,9 @@ pub(crate) fn read_dataset(path: &Path, name: &str) -> Result<(Dataset, String),
         ErrorKind::NotFound => StataError::new(601, format!("file {name} not found")),
         _ => StataError::new(603, format!("file {name} could not be opened")),
     })?;
-    let not_stata = |error: &dyn std::fmt::Display| {
-        StataError::new(610, format!("file {name} not Stata format: {error}"))
-    };
-    let dta = read_dta(&mut BufReader::new(file)).map_err(|error| not_stata(&error))?;
-    let data = dataset_from_dta(&dta).map_err(|error| not_stata(&error))?;
+    let not_stata = || StataError::new(610, format!("file {name} not Stata format"));
+    let dta = read_dta(&mut BufReader::new(file)).map_err(|_| not_stata())?;
+    let data = dataset_from_dta(&dta).map_err(|_| not_stata())?;
     Ok((data, dta.timestamp))
 }
 
