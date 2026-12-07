@@ -10,7 +10,8 @@ use opendo_eval::{evaluate, Column};
 use opendo_lang::{resolve_varlist, Context, Host, MacroScope, MacroStore, StataError};
 
 use crate::{
-    register_binary, register_eststo, register_panel, register_postestimation, register_regress,
+    register_binary, register_eststo, register_esttab, register_panel, register_postestimation,
+    register_regress,
 };
 
 pub fn register_all(registry: &mut Registry<DataState>) {
@@ -37,6 +38,7 @@ pub fn register_all(registry: &mut Registry<DataState>) {
     register_panel(registry);
     register_postestimation(registry);
     register_eststo(registry);
+    register_esttab(registry);
     register_ado(registry);
 }
 

@@ -4,8 +4,8 @@ use opendo_lang::{Command, Context, StataError};
 use crate::post::current;
 use crate::EStore;
 
-const OWNED_KEY: &str = "_eststo";
-const TITLE_KEY: &str = "_eststo_title";
+pub(crate) const OWNED_KEY: &str = "_eststo";
+pub(crate) const TITLE_KEY: &str = "_eststo_title";
 
 pub fn register_eststo(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Eststo));

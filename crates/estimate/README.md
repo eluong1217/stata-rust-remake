@@ -57,3 +57,9 @@ Unverified against Stata. The `weights_vce` corpus case is pending maintainer ou
 - The weighted R-squared within and overall, and `corr(u_i, Xb)` (weighted), next to the between R-squared, which stays unweighted across panels.
 - The r(199) and r(498) codes and their messages.
 - The position of the `Robust` row and the cluster note in panel tables. Both are copied from the `logit_probit` oracle.
+
+## esttab
+
+`esttab [names] [, options]` prints a table of stored results to the results window. It is written from the public estout documentation and remembered output, never from estout source. Models are names or `*`/`?` wildcards over stored estimates (digit suffixes sort numerically, as a stand-in for storage order); with no list it uses every `eststo` result, else the active estimates. Options: `b(fmt)`, `se(fmt)`, `t(fmt)`, `star()`, `nostar`, `r2`, `label`, `mtitles()`/`mtitle()`, `nonumbers`, `noobs`, `drop()`, `varlabels()`, `nobaselevels`, `interaction()`, `title()`, `nonotes`. Formats are `%fmt` (including a trailing `c` for commas), an integer number of decimals, or `a#` (adaptive, about # significant digits). `regress` records its full coefficient order, base levels included, in the `_layout` macro so base rows (`1b.g`, shown as `0` and `(.)`) can be listed or removed. `estpost` results fail with r(198) naming `cells()` until T122.
+
+Unverified against Stata and waiting on the `esttab_screen` corpus case: column widths and the label column width, the blank line between coefficient blocks, whether base levels are shown by default, the `a3` rule, the `Constant` and value-label names under `label`, the `R-sq` row, the note texts, the default `interaction` string, and how `mtitles` without an argument chooses titles.

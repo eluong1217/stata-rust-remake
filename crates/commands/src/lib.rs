@@ -30,6 +30,7 @@ pub use ado::register_ado;
 pub use aggregate::register_aggregation;
 pub use convert::register_conversion;
 pub use describe::register_describe;
+pub use display::format_number;
 pub use egen::register_egen;
 pub use estout::register_estout;
 pub use files::register_files;

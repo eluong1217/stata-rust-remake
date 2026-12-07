@@ -222,6 +222,15 @@ fn header(fit: &Summary) -> String {
         .join("\n")
 }
 
+pub(crate) const LAYOUT_KEY: &str = "_layout";
+
+fn layout_text(mut layout: Vec<String>, constant: bool) -> String {
+    if constant {
+        layout.push("_cons".to_string());
+    }
+    layout.join(" ")
+}
+
 const DEPVAR_KEY: &str = "y sample";
 
 struct Inputs {
@@ -229,6 +238,7 @@ struct Inputs {
     y: Vec<f64>,
     x: Vec<Vec<f64>>,
     names: Vec<String>,
+    layout: Vec<String>,
 }
 
 fn nan_filled(column: Vec<Option<f64>>) -> Vec<f64> {
@@ -301,7 +311,10 @@ fn factor_inputs(
         .take(extras.len())
         .map(|c| c.values)
         .collect();
+    let columns: Vec<_> = columns.collect();
+    let layout = columns.iter().map(|c| c.name.clone()).collect();
     let (names, x) = columns
+        .into_iter()
         .filter(|c| !c.base)
         .map(|c| (c.name, c.values))
         .unzip();
@@ -310,6 +323,7 @@ fn factor_inputs(
         y,
         x,
         names,
+        layout,
     };
     Ok((inputs, extra_columns))
 }
@@ -333,6 +347,7 @@ fn plain_inputs(
         y,
         x,
         names: names[1..].to_vec(),
+        layout: names[1..].to_vec(),
     };
     Ok((inputs, extra_columns))
 }
@@ -390,6 +405,7 @@ impl StataCommand<DataState> for Regress {
                 y,
                 x,
                 names: mut coefficient_names,
+                layout,
             },
             _,
         ) = inputs(command, state, &[])?;
@@ -410,7 +426,11 @@ impl StataCommand<DataState> for Regress {
             state.print("");
             state.print(&table);
         }
-        let store = EStore::from_ols(&fit, &depvar, coefficient_names);
+        let mut store = EStore::from_ols(&fit, &depvar, coefficient_names);
+        store.macros.insert(
+            LAYOUT_KEY.to_string(),
+            layout_text(layout, options.constant),
+        );
         state.estimates = Some(Box::new(store));
         Ok(())
     }
@@ -445,6 +465,7 @@ fn run_weighted(
             y,
             x,
             names: mut coefficient_names,
+            layout,
         },
         mut extra_columns,
     ) = inputs(command, state, &extras)?;
@@ -513,6 +534,10 @@ fn run_weighted(
         ));
     }
     let mut store = wls_store(&fit, &depvar, coefficient_names, vce, cluster_var);
+    store.macros.insert(
+        LAYOUT_KEY.to_string(),
+        layout_text(layout, options.constant),
+    );
     if let Some((kind, exp)) = &weight {
         store
             .macros
