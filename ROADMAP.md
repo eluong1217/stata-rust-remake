@@ -93,3 +93,12 @@ Generated from tickets.csv.
 ## Phase 11 Mata
 
 - T110: Mata design spike
+
+## Phase 12 Graphics
+
+- T149: Graphics design and core (scatter, line, graph export)
+- T150: twoway layers and axis/title options
+- T151: Legend, marker and line appearance
+- T152: histogram
+- T153: graph bar with over() and asyvars
+- T154: graph combine
