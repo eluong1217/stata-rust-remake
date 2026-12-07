@@ -1,5 +1,5 @@
 use arrow_array::{Array, LargeStringArray, StringArray};
-use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke};
+use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind};
 use opendo_data::{Dataset, NumericColumn};
 use opendo_output::{default_number, format_number};
 
@@ -88,30 +88,70 @@ fn value_label(data: &Dataset, table: Option<&str>, number: Option<f64>) -> Opti
         .cloned()
 }
 
-pub fn show(ui: &mut egui::Ui, data: &Dataset, show_labels: bool) {
+pub fn edit_value(data: &Dataset, column: usize, row: usize) -> Option<String> {
+    let variable = data.variables().get(column)?;
+    let array = data.column(variable.name()).ok()?;
+    if row >= array.len() {
+        return None;
+    }
+    match NumericColumn::new(array.as_ref()) {
+        Some(numbers) => {
+            let value = numbers.value(row);
+            Some(
+                value
+                    .as_number()
+                    .map_or_else(|| default_number(value), |number| number.to_string()),
+            )
+        }
+        None => Some(string_cell(array.as_ref(), row)),
+    }
+}
+
+pub struct Grid<'a> {
+    pub columns: &'a [usize],
+    pub rows: Option<&'a [usize]>,
+    pub selected: Option<(usize, usize)>,
+    pub show_labels: bool,
+}
+
+pub fn show(ui: &mut egui::Ui, data: &Dataset, grid: Grid<'_>) -> Option<(usize, usize)> {
+    let mut clicked = None;
     egui::ScrollArea::both().auto_shrink(false).show_rows(
         ui,
         ROW_HEIGHT,
-        data.n_obs().saturating_add(1),
+        grid.rows
+            .map_or(data.n_obs(), <[usize]>::len)
+            .saturating_add(1),
         |ui, rows| {
             for row in rows {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     if row == 0 {
-                        header(ui, data);
+                        header(ui, data, &grid);
                     } else {
-                        observation(ui, data, row, show_labels);
+                        let row = grid.rows.map_or(row - 1, |rows| rows[row - 1]);
+                        clicked = observation(ui, data, row, &grid).or(clicked);
                     }
                 });
             }
         },
     );
+    clicked
 }
 
-fn header(ui: &mut egui::Ui, data: &Dataset) {
-    gutter(ui, "");
-    for variable in data.variables() {
-        let rect = grid_cell(ui, COLUMN_WIDTH, theme::PANEL_HEADER);
+fn header(ui: &mut egui::Ui, data: &Dataset, grid: &Grid<'_>) {
+    gutter(ui, "", false);
+    for &column in grid.columns {
+        let variable = &data.variables()[column];
+        let fill = if grid
+            .selected
+            .is_some_and(|(_, selected)| selected == column)
+        {
+            theme::ACCENT_SOFT
+        } else {
+            theme::PANEL_HEADER
+        };
+        let rect = grid_cell(ui, COLUMN_WIDTH, fill);
         draw_text(
             ui,
             rect,
@@ -123,12 +163,24 @@ fn header(ui: &mut egui::Ui, data: &Dataset) {
     }
 }
 
-fn observation(ui: &mut egui::Ui, data: &Dataset, row: usize, show_labels: bool) {
-    gutter(ui, &row.to_string());
-    for column in 0..data.n_vars() {
-        let rect = grid_cell(ui, COLUMN_WIDTH, theme::INSET);
+fn observation(
+    ui: &mut egui::Ui,
+    data: &Dataset,
+    row: usize,
+    grid: &Grid<'_>,
+) -> Option<(usize, usize)> {
+    let highlighted = grid.selected.is_some_and(|(selected, _)| selected == row);
+    gutter(ui, &(row + 1).to_string(), highlighted);
+    let mut clicked = None;
+    for &column in grid.columns {
+        let fill = if highlighted {
+            theme::ACCENT_SOFT
+        } else {
+            theme::INSET
+        };
+        let rect = grid_cell(ui, COLUMN_WIDTH, fill);
         if ui.is_rect_visible(rect) {
-            let cell = cell(data, column, row - 1, show_labels);
+            let cell = cell(data, column, row, grid.show_labels);
             let (text, color, align) = match cell.kind {
                 CellKind::String => (cell.text.as_str(), theme::STRING, Align2::LEFT_CENTER),
                 CellKind::Label => (cell.text.as_str(), theme::TABLE_HEADER, Align2::LEFT_CENTER),
@@ -136,12 +188,32 @@ fn observation(ui: &mut egui::Ui, data: &Dataset, row: usize, show_labels: bool)
                 CellKind::Missing => (cell.text.trim(), theme::ERROR, Align2::RIGHT_CENTER),
             };
             draw_text(ui, rect, text, FontId::monospace(13.0), color, align);
+            if grid.selected == Some((row, column)) {
+                ui.painter().rect_stroke(
+                    rect,
+                    CornerRadius::ZERO,
+                    Stroke::new(2.0_f32, theme::ACCENT),
+                    StrokeKind::Inside,
+                );
+            }
+            if ui
+                .interact(rect, ui.id().with((row, column)), Sense::click())
+                .clicked()
+            {
+                clicked = Some((row, column));
+            }
         }
     }
+    clicked
 }
 
-fn gutter(ui: &mut egui::Ui, text: &str) {
-    let rect = grid_cell(ui, GUTTER_WIDTH, theme::PANEL_HEADER);
+fn gutter(ui: &mut egui::Ui, text: &str, highlighted: bool) {
+    let fill = if highlighted {
+        theme::ACCENT_SOFT
+    } else {
+        theme::PANEL_HEADER
+    };
+    let rect = grid_cell(ui, GUTTER_WIDTH, fill);
     draw_text(
         ui,
         rect,
