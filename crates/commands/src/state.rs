@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use opendo_data::Dataset;
+use opendo_graphics::GraphStore;
 use opendo_lang::StataError;
 
 use crate::results::Results;
@@ -22,6 +23,7 @@ pub struct DataState {
     pub source: Option<String>,
     pub timestamp: String,
     pub results: Results,
+    pub graphs: GraphStore,
     pub estimates: Option<Box<dyn Any>>,
     pub stored_estimates: BTreeMap<String, Box<dyn Any>>,
     pub settings: BTreeMap<String, String>,

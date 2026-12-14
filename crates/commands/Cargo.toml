@@ -10,6 +10,7 @@ calamine = "0.39.0"
 opendo-data = { path = "../data" }
 opendo-dta = { path = "../dta" }
 opendo-eval = { path = "../eval" }
+opendo-graphics = { path = "../graphics" }
 opendo-lang = { path = "../lang" }
 
 
