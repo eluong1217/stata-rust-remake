@@ -18,7 +18,11 @@ const CASES: [&str; 15] = [
     "margins_regress",
     "margins_binary",
     "data_editor_commands",
+<<<<<<< HEAD
     "export_excel",
+=======
+    "frames_put_change",
+>>>>>>> worktree-agent-a2ece680441468636
 ];
 const PLACEHOLDER: &str = "NEEDS_STATA_OUTPUT";
 
