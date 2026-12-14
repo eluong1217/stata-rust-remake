@@ -1,1 +1,122 @@
-NEEDS_STATA_OUTPUT
+---------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/
+> collapse_weights/expected.log
+  log type:  text
+ opened on:   7 Dec 2026, 17:06:58
+
+. clear
+
+. input g x w
+
+             g          x          w
+  1. 1 1 1
+  2. 1 2 2
+  3. 1 4 3
+  4. 1 7 1
+  5. 2 3 2
+  6. 2 . 5
+  7. 2 6 1
+  8. 2 8 4
+  9. end
+
+. preserve
+
+. collapse (mean) m=x (sum) t=x (count) n=x (sd) sd=x (median) med=x [aw=w], by(g)
+
+. list
+
+     +----------------------------------------------+
+     | g          m          t   n         sd   med |
+     |----------------------------------------------|
+  1. | 1   3.428571   13.71429   4   2.125325     4 |
+  2. | 2   6.285714   18.85714   3   2.676428     8 |
+     +----------------------------------------------+
+
+. restore
+
+. preserve
+
+. collapse (mean) m=x (sum) t=x (count) n=x (median) med=x [pw=w], by(g)
+
+. list
+
+     +-----------------------------+
+     | g          m    t   n   med |
+     |-----------------------------|
+  1. | 1   3.428571   24   7     4 |
+  2. | 2   6.285714   44   7     8 |
+     +-----------------------------+
+
+. restore
+
+. preserve
+
+. collapse (mean) m=x (sum) t=x (count) n=x (sd) sd=x (median) med=x [fw=w], by(g)
+
+. list
+
+     +----------------------------------------+
+     | g          m    t   n         sd   med |
+     |----------------------------------------|
+  1. | 1   3.428571   24   7    1.98806     4 |
+  2. | 2   6.285714   44   7   2.360387     8 |
+     +----------------------------------------+
+
+. restore
+
+. preserve
+
+. collapse (mean) m=x (sum) t=x (count) n=x (sd) sd=x (median) med=x [iw=w], by(g)
+
+. list
+
+     +----------------------------------------+
+     | g          m    t   n         sd   med |
+     |----------------------------------------|
+  1. | 1   3.428571   24   7    1.98806     4 |
+  2. | 2   6.285714   44   7   2.360387     8 |
+     +----------------------------------------+
+
+. restore
+
+. preserve
+
+. collapse (mean) m=x (rawsum) r=x [weight=w]
+(analytic weights assumed)
+
+. list
+
+     +---------------+
+     |        m    r |
+     |---------------|
+  1. | 4.857143   31 |
+     +---------------+
+
+. restore
+
+. capture noisily collapse (sd) sd=x [pw=w], by(g)
+sd not allowed with pweights
+
+. display _rc
+135
+
+. capture noisily collapse (semean) se=x [iw=w], by(g)
+semean not allowed with iweights
+
+. display _rc
+135
+
+. collapse (mean) m=x (sum) t=x [pw=w], by(g)
+
+. list
+
+     +-------------------+
+     | g          m    t |
+     |-------------------|
+  1. | 1   3.428571   24 |
+  2. | 2   6.285714   44 |
+     +-------------------+
+
+. 
+end of do-file

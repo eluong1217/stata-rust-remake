@@ -1,1 +1,72 @@
-NEEDS_STATA_OUTPUT
+---------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/tests/corpus/
+> infix_inline/expected.log
+  log type:  text
+ opened on:   7 Dec 2026, 17:06:58
+
+. clear
+
+. infix int id 1-3 str name 4-10 x 11-15 using fixed.dat
+(4 observations read)
+
+. describe
+
+Contains data
+  obs:             4                          
+ vars:             3                          
+ size:            52                          
+---------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+---------------------------------------------------------------------------------------
+id              int     %8.0g                 
+name            str7    %9s                   
+x               float   %9.0g                 
+---------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. list
+
+     +-----------------------+
+     |  id      name       x |
+     |-----------------------|
+  1. | 101   ann lee     2.5 |
+  2. | 102        bo       . |
+  3. | 103      cy d       7 |
+  4. | 104       dee   -1.25 |
+     +-----------------------+
+
+. capture noisily infix id 1-3 using fixed.dat
+you must start with an empty dataset
+
+. infix id 1-3 str8 name 4-10 using fixed.dat in 2/3, clear
+(2 observations read)
+
+. list
+
+     +------------+
+     |  id   name |
+     |------------|
+  1. | 102     bo |
+  2. | 103   cy d |
+     +------------+
+
+. infix id 1-3 x 11-15 using fixed.dat if x < 5, clear
+(2 observations read)
+
+. list
+
+     +-------------+
+     |  id       x |
+     |-------------|
+  1. | 101     2.5 |
+  2. | 104   -1.25 |
+     +-------------+
+
+. infix #lines 2 id 1-3 2: str2 b 7-8 using fixed.dat, clear
+# invalid name
+r(198);
+
+end of do-file
