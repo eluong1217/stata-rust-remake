@@ -3,17 +3,17 @@ use std::path::Path;
 
 use calamine::{open_workbook_auto, Data, Reader};
 use opendo_data::{
-    dataset_from_cells, read_delimited, read_sas7bdat, read_spss, write_delimited, Dataset,
-    IoError, MissingCode, NumericValue, StorageType,
+    dataset_from_cells, read_sas7bdat, read_spss, Dataset, IoError, MissingCode, NumericValue,
+    StorageType,
 };
 use opendo_eval::Column;
 use opendo_lang::{Command, Context, StataError};
 
+use crate::delimited;
 use crate::export_excel::export_excel;
-use crate::io::{data_error_io, options_text, resolve, split_selection, split_using};
+use crate::io::{options_text, resolve, split_selection, split_using};
 use crate::select::{
-    data_error, has_row_selection, invalid_syntax, option, reject_options, resolve_names,
-    selected_rows,
+    data_error, has_row_selection, invalid_syntax, option, reject_options, selected_rows,
 };
 use crate::state::DataState;
 use crate::support::add_column;
@@ -23,6 +23,7 @@ pub fn register_porting(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Import));
     registry.register(Box::new(Export));
     registry.register(Box::new(Infix));
+    delimited::register_legacy(registry);
 }
 
 enum Kind {
@@ -80,17 +81,6 @@ fn io_error(name: &str, error: IoError) -> StataError {
     }
 }
 
-fn delimiter(command: &Command) -> Result<u8, StataError> {
-    let text = argument(command, "delimiters")
-        .or_else(|| argument(command, "delimiter"))
-        .unwrap_or(",");
-    match text.as_bytes() {
-        [byte] => Ok(*byte),
-        _ if text == "tab" || text == "\\t" => Ok(b'\t'),
-        _ => Err(StataError::new(198, "option delimiters() invalid")),
-    }
-}
-
 fn guard_replace(state: &DataState, command: &Command) -> Result<(), StataError> {
     if state.changed && !has_flag(command, "clear") {
         return Err(StataError::new(4, "no; data in memory would be lost"));
@@ -103,55 +93,6 @@ fn install(state: &mut DataState, data: Dataset, name: &str) {
     state.changed = false;
     state.source = Some(name.to_string());
     state.timestamp.clear();
-}
-
-fn apply_case(data: &mut Dataset, mode: &str) -> Result<(), StataError> {
-    let names: Vec<String> = data.variable_names().map(str::to_string).collect();
-    for old in names {
-        let new = match mode {
-            "lower" => old.to_lowercase(),
-            "upper" => old.to_uppercase(),
-            "preserve" => old.clone(),
-            _ => return Err(StataError::new(198, "option case() invalid")),
-        };
-        if new != old {
-            data.rename_variable(&old, &new).map_err(data_error)?;
-        }
-    }
-    Ok(())
-}
-
-fn import_delimited(
-    state: &mut DataState,
-    command: &Command,
-    context: Context,
-    file: &str,
-) -> Result<(), StataError> {
-    reject_options(
-        command,
-        &["clear", "delimiters", "delimiter", "varnames", "case"],
-    )?;
-    let header = match argument(command, "varnames") {
-        Some("nonames") => false,
-        Some("1") | None => true,
-        Some(_) => return Err(StataError::new(198, "option varnames() invalid")),
-    };
-    let delimiter = delimiter(command)?;
-    guard_replace(state, command)?;
-    let handle =
-        fs::File::open(resolve(state, file)).map_err(|error| io_error(file, IoError::Io(error)))?;
-    let mut data = read_delimited(handle, delimiter, header).map_err(|e| io_error(file, e))?;
-    if header {
-        apply_case(&mut data, argument(command, "case").unwrap_or("lower"))?;
-    }
-    let (vars, obs) = (data.n_vars(), data.n_obs());
-    install(state, data, file);
-    state.source = None;
-    state.changed = true;
-    if !context.quiet {
-        state.print(&format!("({vars} vars, {obs} obs)"));
-    }
-    Ok(())
 }
 
 fn cell_text(cell: &Data) -> String {
@@ -260,25 +201,12 @@ impl StataCommand<DataState> for Import {
     ) -> Result<(), StataError> {
         let target = target(command)?;
         match target.kind {
-            Kind::Delimited => import_delimited(state, command, context, &target.file),
+            Kind::Delimited => delimited::import(state, command, context, &target.file),
             Kind::Excel => import_excel(state, command, &target.file),
             Kind::Sas => import_foreign(state, command, &target.file, true),
             Kind::Spss => import_foreign(state, command, &target.file, false),
         }
     }
-}
-
-fn keep_only(data: &mut Dataset, spec: &str) -> Result<(), StataError> {
-    let kept = resolve_names(spec, data)?;
-    let doomed: Vec<String> = data
-        .variable_names()
-        .filter(|name| !kept.iter().any(|keep| keep == name))
-        .map(str::to_string)
-        .collect();
-    for name in doomed {
-        data.drop_variable(&name).map_err(data_error)?;
-    }
-    Ok(())
 }
 
 struct Export;
@@ -303,42 +231,7 @@ impl StataCommand<DataState> for Export {
         if matches!(target.kind, Kind::Excel) {
             return export_excel(state, command, context, &target.file, &target.spec);
         }
-        reject_options(
-            command,
-            &["replace", "delimiters", "delimiter", "novarnames"],
-        )?;
-        let delimiter = delimiter(command)?;
-        let file = &target.file;
-        let path = resolve(state, file);
-        let replace = has_flag(command, "replace");
-        if path.exists() && !replace {
-            return Err(StataError::new(602, format!("file {file} already exists")));
-        }
-        if replace && !path.exists() && !context.quiet {
-            state.print(&format!("(note: file {file} not found)"));
-        }
-        let mut data = state.data.clone();
-        if has_row_selection(command) {
-            let rows = selected_rows(command, &data)?;
-            data.retain_rows(&rows).map_err(data_error)?;
-        }
-        if !target.spec.trim().is_empty() {
-            keep_only(&mut data, &target.spec)?;
-        }
-        let mut bytes = Vec::new();
-        write_delimited(
-            &mut bytes,
-            &data,
-            delimiter,
-            !has_flag(command, "novarnames"),
-        )
-        .map_err(data_error_io)?;
-        fs::write(&path, bytes)
-            .map_err(|_| StataError::new(603, format!("file {file} could not be opened")))?;
-        if !context.quiet {
-            state.print(&format!("file {file} saved"));
-        }
-        Ok(())
+        delimited::export(state, command, context, &target.spec, &target.file)
     }
 }
 
@@ -502,4 +395,20 @@ impl StataCommand<DataState> for Infix {
         }
         Ok(())
     }
+}
+
+fn apply_case(data: &mut Dataset, mode: &str) -> Result<(), StataError> {
+    let names: Vec<String> = data.variable_names().map(str::to_string).collect();
+    for old in names {
+        let new = match mode {
+            "lower" => old.to_lowercase(),
+            "upper" => old.to_uppercase(),
+            "preserve" => old.clone(),
+            _ => return Err(StataError::new(198, "option case() invalid")),
+        };
+        if new != old {
+            data.rename_variable(&old, &new).map_err(data_error)?;
+        }
+    }
+    Ok(())
 }

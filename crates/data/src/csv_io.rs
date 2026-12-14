@@ -130,7 +130,7 @@ fn infer_column(cells: &[String]) -> Result<(StorageType, ArrayRef), IoError> {
     }
 }
 
-fn parse_numeric(cell: &str) -> Option<NumericValue> {
+pub(crate) fn parse_numeric(cell: &str) -> Option<NumericValue> {
     if cell.is_empty() || cell == "." {
         return Some(NumericValue::missing(MissingCode::SYSTEM));
     }
@@ -148,7 +148,7 @@ fn single_char(text: &str) -> Option<char> {
     chars.next().is_none().then_some(first)
 }
 
-fn smallest_numeric(values: &[NumericValue]) -> StorageType {
+pub(crate) fn smallest_numeric(values: &[NumericValue]) -> StorageType {
     let numbers: Vec<f64> = values.iter().filter_map(|v| v.as_number()).collect();
     let fits = |(low, high): (f64, f64)| {
         numbers

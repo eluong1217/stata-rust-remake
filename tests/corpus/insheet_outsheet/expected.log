@@ -1,0 +1,266 @@
+---------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/.claude/workt
+> rees/agent-ac181fc12c708aa4e/tests/corpus/insheet_outsheet/expected.log
+  log type:  text
+ opened on:  14 Dec 2026, 10:54:51
+
+. insheet using tabbed.raw, clear
+(3 vars, 3 obs)
+
+. describe
+
+Contains data
+  obs:             3                          
+ vars:             3                          
+ size:            36                          
+---------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+---------------------------------------------------------------------------------------
+id              byte    %8.0g                 ID
+name            str7    %9s                   Name
+score           float   %9.0g                 Score
+---------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. list
+
+     +----------------------+
+     | id      name   score |
+     |----------------------|
+  1. |  1       ann     1.5 |
+  2. |  2   b ob, x       2 |
+  3. |  3        cy       . |
+     +----------------------+
+
+. insheet using c.csv, clear
+(3 vars, 3 obs)
+
+. list
+
+     +-------------------+
+     | id   name   score |
+     |-------------------|
+  1. |  1    ann     1.5 |
+  2. |  2    bob       2 |
+  3. |  3     cy       . |
+     +-------------------+
+
+. insheet using c.csv, clear case
+(3 vars, 3 obs)
+
+. describe
+
+Contains data
+  obs:             3                          
+ vars:             3                          
+ size:            24                          
+---------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+---------------------------------------------------------------------------------------
+ID              byte    %8.0g                 
+Name            str3    %9s                   
+Score           float   %9.0g                 
+---------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. insheet using c.csv, clear nonames
+(3 vars, 4 obs)
+
+. list
+
+     +-------------------+
+     | v1     v2      v3 |
+     |-------------------|
+  1. | ID   Name   Score |
+  2. |  1    ann     1.5 |
+  3. |  2    bob       2 |
+  4. |  3     cy       . |
+     +-------------------+
+
+. insheet using c.csv, clear double
+(3 vars, 3 obs)
+
+. describe
+
+Contains data
+  obs:             3                          
+ vars:             3                          
+ size:            36                          
+---------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+---------------------------------------------------------------------------------------
+id              byte    %8.0g                 ID
+name            str3    %9s                   Name
+score           double  %10.0g                Score
+---------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. insheet using semi.txt, clear delimiter(";")
+(2 vars, 1 obs)
+
+. list
+
+     +-------+
+     | x   y |
+     |-------|
+  1. | 1   2 |
+     +-------+
+
+. insheet using semi.txt, clear
+(1 var, 2 obs)
+
+. list
+
+     +-----+
+     |  v1 |
+     |-----|
+  1. | x;y |
+  2. | 1;2 |
+     +-----+
+
+. insheet p q r using c.csv, clear
+(note: variable names in file ignored)
+(3 vars, 3 obs)
+
+. list
+
+     +---------------+
+     | p     q     r |
+     |---------------|
+  1. | 1   ann   1.5 |
+  2. | 2   bob     2 |
+  3. | 3    cy     . |
+     +---------------+
+
+. capture noisily insheet p q using c.csv, clear
+too few variables specified
+error in line 5 of file
+
+. capture noisily insheet p q r s using c.csv, clear
+too many variables specified
+error in line 5 of file
+
+. capture noisily insheet using c.csv
+(3 vars, 3 obs)
+
+. capture noisily insheet using c.csv, clear tab comma
+both tab and comma not allowed
+
+. capture noisily insheet using c.csv, clear comma delimiter(";")
+both comma and delimiter() not allowed
+
+. capture noisily insheet using c.csv, clear delimiter("ab")
+option delimiter() incorrectly specified
+
+. capture noisily insheet using nothere.csv, clear
+file nothere.csv not found
+
+. insheet using multi.csv, clear
+(2 vars, 1 obs)
+
+. list
+
+     +-----------+
+     | x       y |
+     |-----------|
+  1. | 1   li ne |
+     +-----------+
+
+. insheet using text.csv, clear
+(2 vars, 3 obs)
+
+. list
+
+     +---------+
+     | v1   v2 |
+     |---------|
+  1. |  p    q |
+  2. |  x    y |
+  3. | zz    w |
+     +---------+
+
+. capture noisily insheet using reserved.csv, clear
+in invalid varname
+error in line 1 of file
+
+. import delimited using data.csv, clear bindquote(nobind) delimiters(";") asdouble
+(4 vars, 4 obs)
+
+. replace b = .a in 3
+(1 real change made, 1 to missing)
+
+. label define yn 1 "one" 2 "two" 4 "four"
+
+. label values id yn
+
+. format d %9.2f
+
+. outsheet using o_a.out, replace
+(note: file o_a.out not found)
+
+. type o_a.out
+id      d       s       b
+"one"   0.33    "plain" 1
+"two"   0.67    "has,comma"     
+3       1.00    "has"quote"     .a
+"four"  1.33    "plain" 4
+
+. outsheet using o_b.out, replace comma nolabel
+(note: file o_b.out not found)
+
+. type o_b.out
+id,d,s,b
+1,0.33,"plain",1
+2,0.67,"has,comma",
+3,1.00,"has"quote",.a
+4,1.33,"plain",4
+
+. outsheet using o_c.out, replace noquote nonames
+(note: file o_c.out not found)
+
+. type o_c.out
+one     0.33    plain   1
+two     0.67    has,comma       
+3       1.00    has"quote       .a
+four    1.33    plain   4
+
+. outsheet id s using o_d.out if id > 1, replace delimiter(";")
+(note: file o_d.out not found)
+
+. type o_d.out
+id;s
+"two";"has,comma"
+3;"has"quote"
+"four";"plain"
+
+. outsheet s using o_e, replace comma
+(note: file o_e.out not found)
+
+. type o_e.out
+s
+"plain"
+"has,comma"
+"has"quote"
+"plain"
+
+. capture noisily outsheet using o_e.out
+file o_e.out already exists
+
+. capture noisily outsheet using o_f.out, comma delimiter(";")
+both comma and delimiter() not allowed
+
+. capture noisily outsheet foo using o_f.out
+variable foo not found
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

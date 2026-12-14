@@ -1,0 +1,99 @@
+---------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/.claude/workt
+> rees/agent-ac181fc12c708aa4e/tests/corpus/import_delimited_quotes/expected.log
+  log type:  text
+ opened on:  14 Dec 2026, 10:54:51
+
+. import delimited using q.csv, clear bindquote(strict)
+(3 vars, 3 obs)
+
+. list
+
+     +--------------------+
+     | id         txt   n |
+     |--------------------|
+  1. |  1         a,b   5 |
+  2. |  2   two
+lines   6 |
+  3. |  3    say "hi"   7 |
+     +--------------------+
+
+. import delimited using q.csv, clear
+(3 vars, 4 obs)
+
+. list
+
+     +-------------------------+
+     |       id        txt   n |
+     |-------------------------|
+  1. |        1        a,b   5 |
+  2. |        2        two   . |
+  3. | lines",6              . |
+  4. |        3   say "hi"   7 |
+     +-------------------------+
+
+. import delimited using nb.csv, clear bindquote(nobind)
+(4 vars, 2 obs)
+
+. list
+
+     +----------------------+
+     | id     txt    n   v4 |
+     |----------------------|
+  1. |  1      "a   b"    5 |
+  2. |  2   "two"    6    . |
+     +----------------------+
+
+. import delimited using q.csv, clear bindquote(strict) stripquote(no)
+(3 vars, 3 obs)
+
+. list
+
+     +-----------------------+
+     | id            txt   n |
+     |-----------------------|
+  1. |  1          "a,b"   5 |
+  2. |  2    "two
+lines"   6 |
+  3. |  3   "say ""hi"""   7 |
+     +-----------------------+
+
+. import delimited using q.csv, clear bindquote(strict) stripquote(yes)
+(3 vars, 3 obs)
+
+. list
+
+     +--------------------+
+     | id         txt   n |
+     |--------------------|
+  1. |  1         a,b   5 |
+  2. |  2   two
+lines   6 |
+  3. |  3      say hi   7 |
+     +--------------------+
+
+. import delimited using odd.csv, clear
+(3 vars, 3 obs)
+
+. list
+
+     +-----------------+
+     | x         y   z |
+     |-----------------|
+  1. | 1     a"b,c     |
+  2. | 2     ab"cd   e |
+  3. | 3   ab"c,d"   f |
+     +-----------------+
+
+. capture noisily import delimited using q.csv, clear bindquote(foo)
+foo is an invalid bindquotes() argument; use loose, strict, or nobind
+
+. capture noisily import delimited using q.csv, clear stripquote(foo)
+foo is an invalid stripquotes() argument; use yes, no, or default
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

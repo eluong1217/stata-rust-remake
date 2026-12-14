@@ -29,6 +29,8 @@ pub enum IoError {
         variable: String,
         observation: usize,
     },
+    #[error("{message}")]
+    Message { code: u16, message: String },
     #[error("variable {0} holds binary strL data, which cannot be stored as text")]
     BinaryStrL(String),
     #[error("{0}")]
@@ -44,6 +46,7 @@ impl IoError {
             IoError::Dta(_) | IoError::Foreign(_) => 610,
             IoError::Io(error) if error.kind() == io::ErrorKind::NotFound => 601,
             IoError::Io(_) => 603,
+            IoError::Message { code, .. } => *code,
             IoError::Missing(_)
             | IoError::Csv(_)
             | IoError::Parquet(_)

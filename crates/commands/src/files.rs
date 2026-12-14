@@ -271,6 +271,19 @@ fn print_listing(
     Ok(())
 }
 
+fn expand_tabs(line: &str) -> String {
+    let mut text = String::new();
+    for c in line.chars() {
+        if c == '\t' {
+            let pad = 8 - text.chars().count() % 8;
+            text.push_str(&" ".repeat(pad));
+        } else {
+            text.push(c);
+        }
+    }
+    text
+}
+
 struct Type;
 
 impl StataCommand<DataState> for Type {
@@ -296,7 +309,7 @@ impl StataCommand<DataState> for Type {
         let bytes = fs::read(resolve(state, name))
             .map_err(|_| StataError::new(601, format!("file {name} not found")))?;
         for line in String::from_utf8_lossy(&bytes).lines() {
-            state.print(line);
+            state.print(&expand_tabs(line));
         }
         Ok(())
     }
