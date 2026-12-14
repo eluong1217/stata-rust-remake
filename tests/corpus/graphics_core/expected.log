@@ -1,0 +1,111 @@
+---------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/.claude/workt
+> rees/agent-adf80d243ae3a687f/tests/corpus/graphics_core/expected.log
+  log type:  text
+ opened on:  14 Dec 2026, 10:26:04
+
+. capture noisily do case.do
+
+. clear
+
+. capture noisily graph export g_nograph.png
+could not find Graph window
+
+. display _rc
+693
+
+. set obs 10
+obs was 0, now 10
+
+. generate x = _n
+
+. generate y = x^2
+
+. generate z = sqrt(x)
+
+. scatter y x
+
+. graph export g_a.png, replace width(300)
+(file g_a.png written in PNG format)
+
+. capture noisily graph export g_a.png
+file g_a.png already exists
+
+. display _rc
+602
+
+. line y x
+
+. line y z x, name(g1)
+
+. capture noisily scatter y x, name(g1)
+graph g1 already exists
+
+. display _rc
+110
+
+. scatter y x, name(g1, replace)
+
+. scatter y x if x > 3
+
+. graph export g_b.png, replace
+(file g_b.png written in PNG format)
+
+. capture noisily graph export g_b.xyz
+output-file suffix "xyz" not recognized
+    specify correct suffix or specify as() option
+
+. display _rc
+198
+
+. capture noisily graph export g_b.png, replace width(7)
+width() must be an integer between 8 and 16,000
+
+. display _rc
+198
+
+. capture noisily scatter y
+too few variables specified
+
+. display _rc
+102
+
+. capture noisily scatter y nosuch
+variable nosuch not found
+
+. display _rc
+111
+
+. capture noisily graph drop nosuch
+graph nosuch not found
+no graphs dropped
+
+. display _rc
+111
+
+. graph drop _all
+
+. capture noisily graph export g_c.png
+could not find Graph window
+
+. display _rc
+693
+
+. capture noisily graph foo
+graph specification required
+
+. display _rc
+198
+
+. erase g_a.png
+
+. erase g_b.png
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file
+
+. capture log close

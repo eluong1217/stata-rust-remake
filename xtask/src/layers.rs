@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 
 use toml::Table;
 
-const LAYERS: [&[&str]; 8] = [
+const LAYERS: [&[&str]; 9] = [
     &["opendo-dta"],
     &["opendo-data"],
+    &["opendo-graphics"],
     &["opendo-lang"],
     &["opendo-eval"],
     &["opendo-commands"],
