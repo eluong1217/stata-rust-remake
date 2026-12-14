@@ -73,6 +73,14 @@ pub(crate) fn rule() -> String {
     "-".repeat(RULE_WIDTH)
 }
 
+pub(crate) fn fixed(value: f64, precision: usize) -> String {
+    if value.is_nan() {
+        ".".to_string()
+    } else {
+        format!("{value:.precision$}")
+    }
+}
+
 pub(crate) fn estimate_line(label: &str, b: f64, se: f64, df: f64, crit: f64) -> String {
     let t = b / se;
     let p = if df.is_nan() {
@@ -81,11 +89,11 @@ pub(crate) fn estimate_line(label: &str, b: f64, se: f64, df: f64, crit: f64) ->
         t_two_sided_p(t, df)
     };
     format!(
-        "{label}{:>11}{:>11}{:>9.2}{:>8.3}{:>13}{:>12}",
+        "{label}{:>11}{:>11}{:>9}{:>8}{:>13}{:>12}",
         fit_g9(b),
         fit_g9(se),
-        t,
-        p,
+        fixed(t, 2),
+        fixed(p, 3),
         fit_g9(b - crit * se),
         fit_g9(b + crit * se),
     )

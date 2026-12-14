@@ -105,10 +105,10 @@ fn first_matching_rule_wins() -> TestResult {
         numbers(&state, "y")?,
         [Some(1.0), Some(1.0), Some(1.0), Some(2.0), Some(9.0), None]
     );
-    assert_eq!(
-        run(&mut state, "recode x (1/3 = 1) (2/5 = 2), gen(w) test"),
-        Err(198)
-    );
+    ok(&mut state, "recode x (1/3 = 1) (2/5 = 2), gen(w) test")?;
+    assert!(state
+        .output
+        .ends_with("(transformation rules \"overlapped\")\n"));
     Ok(())
 }
 
@@ -118,7 +118,7 @@ fn generate_keeps_source_and_blanks_excluded_rows() -> TestResult {
     ok(&mut state, "recode x (1 = 100) if g == 1, gen(y)")?;
     assert_eq!(
         numbers(&state, "y")?,
-        [Some(100.0), None, None, None, None, None]
+        [Some(100.0), Some(2.0), None, None, Some(9.0), None]
     );
     assert_eq!(
         numbers(&state, "x")?,

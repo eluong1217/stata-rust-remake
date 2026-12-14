@@ -353,10 +353,10 @@ struct Weighting {
 
 fn weight_word(kind: WeightKind) -> &'static str {
     match kind {
-        WeightKind::Frequency => "fweight",
-        WeightKind::Probability => "pweight",
-        WeightKind::Importance => "iweight",
-        WeightKind::Analytic | WeightKind::Unspecified => "aweight",
+        WeightKind::Frequency => "fweights",
+        WeightKind::Probability => "pweights",
+        WeightKind::Importance => "iweights",
+        WeightKind::Analytic | WeightKind::Unspecified => "aweights",
     }
 }
 
@@ -379,13 +379,21 @@ fn check_weighted_stats(kind: WeightKind, items: &[Item]) -> Result<(), StataErr
         WeightKind::Importance => stat == Stat::Semean,
         _ => false,
     };
-    if items.iter().any(|item| excluded(item.stat)) {
-        return Err(StataError::new(
+    match items.iter().find(|item| excluded(item.stat)) {
+        Some(item) => Err(StataError::new(
             135,
-            format!("not possible with {}ed data", weight_word(kind)),
-        ));
+            format!(
+                "{} not allowed with {}",
+                if item.stat == Stat::Sd {
+                    "sd"
+                } else {
+                    "semean"
+                },
+                weight_word(kind)
+            ),
+        )),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 fn collapse_weighting(
@@ -441,7 +449,7 @@ impl StataCommand<DataState> for Collapse {
         &self,
         command: &Command,
         state: &mut DataState,
-        _context: Context,
+        context: Context,
     ) -> Result<(), StataError> {
         check_options(command, &[("by", 2), ("cw", 2), ("fast", 4)])?;
         let spec = match &command.exp {
@@ -460,6 +468,13 @@ impl StataCommand<DataState> for Collapse {
             }
         }
         let weighting = collapse_weighting(command, &state.data, &items, &mut selected)?;
+        let unspecified = command
+            .weight
+            .as_ref()
+            .is_some_and(|weight| weight.kind == WeightKind::Unspecified);
+        if unspecified && !context.quiet {
+            state.print("(analytic weights assumed)");
+        }
         let groups = group_rows(&state.data, &by, &selected)?;
         if groups.is_empty() {
             return Err(no_observations());

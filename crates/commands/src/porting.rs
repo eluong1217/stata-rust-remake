@@ -332,8 +332,12 @@ fn infix_fields(spec: &str) -> Result<(usize, Vec<Field>), StataError> {
     let mut line = 1;
     let mut fields = Vec::new();
     while let Some(token) = tokens.next() {
-        if token == "#lines" {
-            lines = count(tokens.next())?;
+        if token.starts_with('#') {
+            return Err(StataError::new(198, "# invalid name"));
+        }
+        if tokens.clone().next() == Some("lines") && token.parse::<usize>().is_ok() {
+            lines = count(Some(token))?;
+            tokens.next();
             continue;
         }
         if let Some(pointer) = token.strip_suffix(':') {
@@ -434,7 +438,9 @@ impl StataCommand<DataState> for Infix {
             return Err(StataError::new(100, "filename required"));
         }
         let (lines, fields) = infix_fields(spec)?;
-        guard_replace(state, command)?;
+        if (state.data.n_vars() > 0 || state.data.n_obs() > 0) && !has_flag(command, "clear") {
+            return Err(StataError::new(18, "you must start with an empty dataset"));
+        }
         let text = fs::read_to_string(resolve(state, file))
             .map_err(|error| io_error(file, IoError::Io(error)))?;
         let all: Vec<&str> = text.lines().collect();

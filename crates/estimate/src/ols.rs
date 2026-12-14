@@ -113,6 +113,23 @@ pub(crate) fn xtx_inverse(r: &[Vec<f64>]) -> Vec<Vec<f64>> {
 }
 
 pub fn ols(y: &[f64], x: &[Vec<f64>], constant: bool) -> Result<OlsFit, EstimateError> {
+    fit_ols(y, x, constant, false)
+}
+
+pub(crate) fn ols_saturated(
+    y: &[f64],
+    x: &[Vec<f64>],
+    constant: bool,
+) -> Result<OlsFit, EstimateError> {
+    fit_ols(y, x, constant, true)
+}
+
+fn fit_ols(
+    y: &[f64],
+    x: &[Vec<f64>],
+    constant: bool,
+    allow_saturated: bool,
+) -> Result<OlsFit, EstimateError> {
     let n = y.len();
     if n == 0 {
         return Err(EstimateError::NoObservations);
@@ -134,7 +151,7 @@ pub fn ols(y: &[f64], x: &[Vec<f64>], constant: bool) -> Result<OlsFit, Estimate
         apply_reflector(v, *start, &mut qty);
     }
     let k = fit.kept.len();
-    if n <= k {
+    if n < k || (n == k && !allow_saturated) {
         return Err(EstimateError::InsufficientObservations);
     }
     let coefficients = back_substitute(&fit.r, &qty[..k]);
@@ -186,7 +203,7 @@ pub fn ols(y: &[f64], x: &[Vec<f64>], constant: bool) -> Result<OlsFit, Estimate
         r2,
         r2_a: 1.0 - (1.0 - r2) * dof_ratio,
         f,
-        rmse: sigma2.sqrt(),
+        rmse: if df_r == 0 { 0.0 } else { sigma2.sqrt() },
         ll: -0.5 * nf * ((2.0 * std::f64::consts::PI).ln() + 1.0 + (rss / nf).ln()),
     })
 }

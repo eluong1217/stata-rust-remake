@@ -9,11 +9,14 @@ use std::collections::HashMap;
 
 use crate::binary::{bad_option, cluster_ids, vce_option, VceChoice};
 use crate::dist::f_upper_tail;
+use crate::ols::ols_saturated;
 use crate::post::install;
-use crate::table::{fit_g, fit_g_width, scientific_digits, table_body, table_head, NAME_WIDTH};
+use crate::table::{
+    fit_g, fit_g_width, fixed, scientific_digits, table_body, table_head, NAME_WIDTH,
+};
 use crate::tsset::{Tsset, PANEL_CHAR, TIME_CHAR};
 use crate::{
-    coefficient_table, expand, ols, parse_terms, wls, EStore, EstimateError, Factor, Kind, OlsFit,
+    coefficient_table, expand, parse_terms, wls, EStore, EstimateError, Factor, Kind, OlsFit,
     TsSet, Vce, WeightKind, WlsFit,
 };
 
@@ -161,9 +164,9 @@ fn robust_header(fit: &Summary) -> String {
     let p = f_upper_tail(fit.f, fit.df_m as f64, fit.df_r as f64);
     let right = [
         format!("Number of obs ={:>8}", fit.n),
-        format!("F({:>3},{:>6}) ={:>8.2}", fit.df_m, fit.df_r, fit.f),
-        format!("Prob > F      ={:>8.4}", p),
-        format!("R-squared     ={:>8.4}", fit.r2),
+        format!("F({:>3},{:>6}) ={:>8}", fit.df_m, fit.df_r, fixed(fit.f, 2)),
+        format!("Prob > F      ={:>8}", fixed(p, 4)),
+        format!("R-squared     ={:>8}", fixed(fit.r2, 4)),
         format!("Root MSE      ={:>8}", fit_g(fit.rmse, 5)),
     ];
     right
@@ -189,10 +192,10 @@ fn header(fit: &Summary) -> String {
     let p = f_upper_tail(fit.f, fit.df_m as f64, fit.df_r as f64);
     let right = [
         format!("Number of obs ={:>8}", fit.n),
-        format!("F({:>3},{:>6}) ={:>8.2}", fit.df_m, fit.df_r, fit.f),
-        format!("Prob > F      ={:>8.4}", p),
-        format!("R-squared     ={:>8.4}", fit.r2),
-        format!("Adj R-squared ={:>8.4}", fit.r2_a),
+        format!("F({:>3},{:>6}) ={:>8}", fit.df_m, fit.df_r, fixed(fit.f, 2)),
+        format!("Prob > F      ={:>8}", fixed(p, 4)),
+        format!("R-squared     ={:>8}", fixed(fit.r2, 4)),
+        format!("Adj R-squared ={:>8}", fixed(fit.r2_a, 4)),
         format!("Root MSE      ={:>8}", fit_g(fit.rmse, 5)),
     ];
     let rows = [
@@ -427,7 +430,7 @@ impl StataCommand<DataState> for Regress {
             },
             _,
         ) = inputs(command, state, &[])?;
-        let fit = ols(&y, &x, options.constant).map_err(estimate_error)?;
+        let fit = ols_saturated(&y, &x, options.constant).map_err(estimate_error)?;
         if options.constant {
             coefficient_names.push("_cons".to_string());
         }

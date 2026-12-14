@@ -4,7 +4,7 @@ use opendo_commands::{DataState, Matrix, StataCommand, Value};
 use opendo_lang::{Command, Context, StataError};
 
 use crate::dist::normal_density;
-use crate::dist::normal_two_sided_p;
+use crate::dist::{normal_two_sided_p, t_two_sided_p};
 use crate::fvdisplay::{label_cell, layout, Line};
 use crate::linear::quadratic;
 use crate::post::{current, install, variable_values};
@@ -454,6 +454,11 @@ fn expression(store: &EStore, prediction: Prediction, requested: Option<&str>) -
     let binary = matches!(prediction, Prediction::Probability(_));
     match (prediction, requested.map(str::trim)) {
         (Prediction::Linear, Some("xb"))
+            if store.macros.get("cmd").map(String::as_str) == Some("logit") =>
+        {
+            "Linear prediction (log odds), predict(xb)".to_string()
+        }
+        (Prediction::Linear, Some("xb"))
             if store.macros.get("cmd").map(String::as_str) != Some("regress") =>
         {
             "Linear prediction (xb), predict(xb)".to_string()
@@ -499,7 +504,7 @@ fn header(
         .map(String::as_str)
         .collect();
     let mut lines = vec![
-        format!("{title:<48}Number of obs     ={:>11}", fit_g9(n)),
+        format!("{title:<50}Number of obs   ={:>11}", fit_g9(n)),
         format!("Model VCE    : {vce}"),
         String::new(),
         format!("Expression   : {expression}"),
@@ -524,13 +529,18 @@ fn header(
     lines
 }
 
-fn table(effects: &Effects, level: f64) -> Vec<String> {
-    let crit = critical_value(level, f64::NAN);
+fn residual_df(store: &EStore) -> f64 {
+    store.scalars.get("df_r").copied().unwrap_or(f64::NAN)
+}
+
+fn table(effects: &Effects, level: f64, df: f64) -> Vec<String> {
+    let crit = critical_value(level, df);
+    let statistic = if df.is_nan() { 'z' } else { 't' };
     let mut lines = vec![
         rule(),
         format!("{:>NAME_WIDTH$} |            Delta-method", ""),
         format!(
-            "{:>NAME_WIDTH$} |      dy/dx   Std. Err.      z    P>|z|     [{level}% Conf. Interval]",
+            "{:>NAME_WIDTH$} |      dy/dx   Std. Err.      {statistic}    P>|{statistic}|     [{level}% Conf. Interval]",
             ""
         ),
         format!("{}+{}", "-".repeat(NAME_WIDTH + 1), "-".repeat(64)),
@@ -550,7 +560,7 @@ fn table(effects: &Effects, level: f64) -> Vec<String> {
                     &label_cell(&label),
                     effects.b[i],
                     se,
-                    f64::NAN,
+                    df,
                     crit,
                 ));
             }
@@ -581,10 +591,13 @@ fn named(
     }
 }
 
-fn result_table(effects: &Effects, level: f64) -> Matrix {
-    let crit = critical_value(level, f64::NAN);
+fn result_table(effects: &Effects, level: f64, df: f64) -> Matrix {
+    let crit = critical_value(level, df);
     let k = effects.names.len();
-    let row_names = ["b", "se", "z", "pvalue", "ll", "ul", "df", "crit", "eform"];
+    let statistic = if df.is_nan() { "z" } else { "t" };
+    let row_names = [
+        "b", "se", statistic, "pvalue", "ll", "ul", "df", "crit", "eform",
+    ];
     let column = |i: usize| -> [f64; 9] {
         let b = effects.b[i];
         let se = effects.v[i][i].sqrt();
@@ -593,14 +606,24 @@ fn result_table(effects: &Effects, level: f64) -> Matrix {
         let p = if missing {
             f64::NAN
         } else {
-            normal_two_sided_p(z)
+            two_sided_p(z, df)
         };
         let (ll, ul) = if missing {
             (f64::NAN, f64::NAN)
         } else {
             (b - crit * se, b + crit * se)
         };
-        [b, se, z, p, ll, ul, f64::NAN, crit, 0.0]
+        [
+            b,
+            if missing { f64::NAN } else { se },
+            z,
+            p,
+            ll,
+            ul,
+            df,
+            crit,
+            0.0,
+        ]
     };
     let columns: Vec<[f64; 9]> = (0..k).map(column).collect();
     let cells = (0..9)
@@ -615,7 +638,15 @@ fn result_table(effects: &Effects, level: f64) -> Matrix {
     )
 }
 
-fn store_results(state: &mut DataState, effects: &Effects, level: f64, n: f64) {
+fn two_sided_p(statistic: f64, df: f64) -> f64 {
+    if df.is_nan() {
+        normal_two_sided_p(statistic)
+    } else {
+        t_two_sided_p(statistic, df)
+    }
+}
+
+fn store_results(state: &mut DataState, effects: &Effects, level: f64, n: f64, df: f64) {
     let k = effects.names.len();
     let names = effects.names.clone();
     let r = &mut state.results.r;
@@ -628,7 +659,7 @@ fn store_results(state: &mut DataState, effects: &Effects, level: f64, n: f64) {
             1,
             k,
             effects.b.clone(),
-            vec!["r1".to_string()],
+            vec!["y1".to_string()],
             names.clone(),
         ),
     ));
@@ -637,7 +668,19 @@ fn store_results(state: &mut DataState, effects: &Effects, level: f64, n: f64) {
         named(k, k, effects.v.concat(), names.clone(), names),
     ));
     r.matrices
-        .push(("table".to_string(), result_table(effects, level)));
+        .push(("table".to_string(), result_table(effects, level, df)));
+}
+
+fn layout_names(effects: &Effects) -> String {
+    effects
+        .names
+        .iter()
+        .map(|name| match name.split_once('.') {
+            Some((head, rest)) if is_base(name) => format!("{}.{rest}", head.trim_end_matches('b')),
+            _ => name.clone(),
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn posted(store: &EStore, effects: &Effects, atmeans: bool) -> EStore {
@@ -658,13 +701,15 @@ fn posted(store: &EStore, effects: &Effects, atmeans: bool) -> EStore {
             .collect(),
         ..EStore::default()
     };
-    if let Some(&n) = store.scalars.get("N") {
-        posted.scalars.insert("N".to_string(), n);
+    for key in ["N", "df_r"] {
+        if let Some(&value) = store.scalars.get(key) {
+            posted.scalars.insert(key.to_string(), value);
+        }
     }
     for (key, value) in [
         ("cmd", "margins"),
         ("title", title),
-        (LAYOUT_KEY, &effects.names.join(" ")),
+        (LAYOUT_KEY, &layout_names(effects)),
     ] {
         posted.macros.insert(key.to_string(), value.to_string());
     }
@@ -710,11 +755,11 @@ impl StataCommand<DataState> for Margins {
             let expression = expression(&store, prediction, options.predict.as_deref());
             let mut lines = header(&store, &expression, &effects, options.atmeans, &at, &model);
             lines.push(String::new());
-            lines.extend(table(&effects, options.level));
+            lines.extend(table(&effects, options.level, residual_df(&store)));
             lines.iter().for_each(|line| state.print(line));
         }
         let n = store.scalars.get("N").copied().unwrap_or(f64::NAN);
-        store_results(state, &effects, options.level, n);
+        store_results(state, &effects, options.level, n, residual_df(&store));
         if options.post {
             let mask = state
                 .data

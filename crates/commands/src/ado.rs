@@ -397,7 +397,7 @@ impl StataCommand<DataState> for SetObs {
         &self,
         command: &Command,
         state: &mut DataState,
-        _context: Context,
+        context: Context,
     ) -> Result<(), StataError> {
         let raw = match command.raw.split_once(',') {
             Some((head, tail)) if is_permanently(tail) => head,
@@ -424,8 +424,12 @@ impl StataCommand<DataState> for SetObs {
                 "may not decrease number of observations",
             ));
         }
+        let previous = state.data.n_obs();
         state.data.extend_observations(target).map_err(data_error)?;
         state.changed = true;
+        if !context.quiet {
+            state.print(&format!("obs was {previous}, now {target}"));
+        }
         Ok(())
     }
 }
