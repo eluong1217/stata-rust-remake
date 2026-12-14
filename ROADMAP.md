@@ -104,3 +104,5 @@ Generated from tickets.csv.
 - T152: histogram
 - T153: graph bar with over() and asyvars
 - T154: graph combine
+- T176: Text in PNG graph exports
+- T178: graph dir and graph display
