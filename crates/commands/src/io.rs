@@ -46,14 +46,27 @@ pub(crate) fn read_dataset(path: &Path, name: &str) -> Result<(Dataset, String),
     read_dataset_dta(&mut BufReader::with_capacity(1 << 20, file)).map_err(|_| not_stata())
 }
 
+pub(crate) fn top_level_comma(text: &str) -> Option<usize> {
+    let (mut depth, mut quoted) = (0usize, false);
+    for (index, c) in text.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => depth = depth.saturating_sub(1),
+            ',' if !quoted && depth == 0 => return Some(index),
+            _ => {}
+        }
+    }
+    None
+}
+
 pub(crate) fn options_text(command: &Command) -> &str {
     if command.options.is_empty() {
-        &command.raw
-    } else {
-        command
-            .raw
-            .rsplit_once(',')
-            .map_or(&command.raw, |(head, _)| head)
+        return &command.raw;
+    }
+    match top_level_comma(&command.raw) {
+        Some(index) => &command.raw[..index],
+        None => &command.raw,
     }
 }
 

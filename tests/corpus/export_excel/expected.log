@@ -1,0 +1,174 @@
+---------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/.claude/workt
+> rees/agent-a35eeb5926539a645/tests/corpus/export_excel/expected.log
+  log type:  text
+ opened on:  14 Dec 2026, 10:28:42
+
+. clear
+
+. input byte id float price str6 name byte grp
+
+           id      price       name       grp
+  1.   1   1.5   "ann"  1
+  2.   2   .     "bob"  2
+  3.   3   4.25  ""     3
+  4. end
+
+. label define g 1 "one" 2 "two"
+
+. label values grp g
+
+. label variable price "Unit price"
+
+. quietly save input, replace
+
+. capture erase out.xlsx
+
+. export excel using out.xlsx
+file out.xlsx saved
+
+. capture noisily export excel using out.xlsx
+file out.xlsx already exists
+
+. display _rc
+602
+
+. export excel id price using out.xlsx, replace firstrow(variables)
+file out.xlsx saved
+
+. import excel using out.xlsx, clear
+
+. list
+
+     +------------+
+     |  A       B |
+     |------------|
+  1. | id   price |
+  2. |  1     1.5 |
+  3. |  2         |
+  4. |  3    4.25 |
+     +------------+
+
+. use input, clear
+
+. export excel id price using out.xlsx, replace firstrow(varlabels) cell(B2)
+file out.xlsx saved
+
+. import excel using out.xlsx, clear
+
+. list
+
+     +-----------------+
+     |  B            C |
+     |-----------------|
+  1. | id   Unit price |
+  2. |  1          1.5 |
+  3. |  2              |
+  4. |  3         4.25 |
+     +-----------------+
+
+. use input, clear
+
+. export excel id grp using out.xlsx, replace nolabel
+file out.xlsx saved
+
+. import excel using out.xlsx, clear
+
+. list
+
+     +-------+
+     | A   B |
+     |-------|
+  1. | 1   1 |
+  2. | 2   2 |
+  3. | 3   3 |
+     +-------+
+
+. use input, clear
+
+. export excel id grp using out.xlsx, replace
+file out.xlsx saved
+
+. import excel using out.xlsx, clear
+
+. list
+
+     +---------+
+     | A     B |
+     |---------|
+  1. | 1   one |
+  2. | 2   two |
+  3. | 3     3 |
+     +---------+
+
+. use input, clear
+
+. export excel id name using out.xlsx if id > 1, replace sheet("first")
+file out.xlsx saved
+
+. export excel id using out.xlsx, sheet("second")
+file out.xlsx saved
+
+. capture noisily export excel id using out.xlsx, sheet("second")
+worksheet second already exists, must specify sheet(..., modify) or sheet(..., replace)
+
+. display _rc
+602
+
+. export excel name using out.xlsx if id < 3, sheet("first", modify) cell(D1)
+file out.xlsx saved
+
+. export excel price using out.xlsx, sheet("second", replace)
+file out.xlsx saved
+
+. import excel using out.xlsx, sheet("first") clear
+
+. list
+
+     +-------------------+
+     | A     B   C     D |
+     |-------------------|
+  1. | 2   bob   .   ann |
+  2. | 3         .   bob |
+     +-------------------+
+
+. import excel using out.xlsx, sheet("second") clear
+
+. list
+
+     +------+
+     |    A |
+     |------|
+  1. |  1.5 |
+  2. |    . |
+  3. | 4.25 |
+     +------+
+
+. use input, clear
+
+. capture noisily export excel id using out.xlsx, replace firstrow(bogus)
+bogus is an invalid firstrow() argument; Use variables or varlabels
+
+. display _rc
+198
+
+. capture noisily export excel id using out.xlsx, replace cell(A0)
+0 row number out of range in cell() option
+
+. display _rc
+198
+
+. capture noisily export excel using out.xlsx if id > 9, replace
+observations must be between 1 and 1048576
+
+. display _rc
+198
+
+. capture erase out.xlsx
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file
