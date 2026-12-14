@@ -31,6 +31,8 @@ pub enum IoError {
     },
     #[error("variable {0} holds binary strL data, which cannot be stored as text")]
     BinaryStrL(String),
+    #[error("{0}")]
+    Foreign(String),
     #[error("column {name} has unsupported type {data_type}")]
     UnsupportedColumn { name: String, data_type: String },
 }
@@ -39,7 +41,7 @@ impl IoError {
     pub fn return_code(&self) -> u16 {
         match self {
             IoError::Data(error) => error.return_code(),
-            IoError::Dta(_) => 610,
+            IoError::Dta(_) | IoError::Foreign(_) => 610,
             IoError::Io(error) if error.kind() == io::ErrorKind::NotFound => 601,
             IoError::Io(_) => 603,
             IoError::Missing(_)
