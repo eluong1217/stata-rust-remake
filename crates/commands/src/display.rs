@@ -72,8 +72,9 @@ fn general(value: f64, max_digits: usize, width: usize) -> String {
     }
     let mut last = String::new();
     for digits in (1..=max_digits).rev() {
+        let decimals = digits as i32 - 1 - exponent_of(value, digits);
         let fixed = fixed_text(value, digits);
-        if fixed.len() <= width {
+        if fixed.len() <= width && decimals <= max_digits as i32 {
             return fixed;
         }
         last = scientific_text(value, digits);
@@ -138,6 +139,8 @@ mod tests {
         assert_eq!(number(1.5, "%9.0g"), "1.5");
         assert_eq!(number(0.0, "%9.0g"), "0");
         assert_eq!(number(1234567891.5, "%9.0g"), "1.235e+09");
+        assert_eq!(number(0.048808339022, "%10.0g"), ".04880834");
+        assert_eq!(number(0.00081759321, "%10.0g"), ".00081759");
     }
 
     #[test]

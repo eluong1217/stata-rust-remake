@@ -54,7 +54,7 @@ fn infix_selection_lines_and_clear() -> TestResult {
     write(&state, "f.dat", FIXED)?;
     run(&mut state, "infix id 1-3 x 11-14 using f.dat in 2/3, clear")?;
     assert_eq!(numbers(&state, "id")?, [Some(102.0), Some(103.0)]);
-    assert_eq!(rc(&mut state, "infix id 1-3 using f.dat"), Some(4));
+    assert_eq!(rc(&mut state, "infix id 1-3 using f.dat"), Some(18));
     run(
         &mut state,
         "infix id 1-3 x 11-14 using f.dat if id != 102, clear",
@@ -62,11 +62,15 @@ fn infix_selection_lines_and_clear() -> TestResult {
     assert_eq!(numbers(&state, "id")?, [Some(101.0), Some(103.0)]);
     run(
         &mut state,
-        "infix #lines 3 id 1-3 2: str2 b 7-8 3: c 1 using f.dat, clear",
+        "infix 3 lines id 1-3 2: str2 b 7-8 3: c 1 using f.dat, clear",
     )?;
     assert_eq!(numbers(&state, "id")?, [Some(101.0)]);
     assert_eq!(texts(&state, "b")?, ["bo"]);
     assert_eq!(numbers(&state, "c")?, [Some(1.0)]);
+    assert_eq!(
+        rc(&mut state, "infix #lines 2 id 1-3 using f.dat, clear"),
+        Some(198)
+    );
     Ok(())
 }
 

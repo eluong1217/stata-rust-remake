@@ -109,12 +109,14 @@ where
             }
             scale /= 2.0;
         };
+        let mut increment = FORWARD_INCREMENT;
         while (1.0..MAX_FORWARD_SCALE).contains(&scale) {
-            let (candidate, evaluation) = try_scale(scale + FORWARD_INCREMENT);
+            let (candidate, evaluation) = try_scale(scale + increment);
             if evaluation.ll.is_nan() || evaluation.ll <= next.ll {
                 break;
             }
-            scale += FORWARD_INCREMENT;
+            scale += increment;
+            increment *= 2.0;
             (next_b, next) = (candidate, evaluation);
         }
         if !next.ll.is_finite() {

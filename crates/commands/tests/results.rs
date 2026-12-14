@@ -135,10 +135,7 @@ fn matrix_names_and_errors() -> Result<(), StataError> {
         "matrix rownames A = row",
         "matrix list A",
     ])?;
-    assert_eq!(
-        output,
-        "A[1,2]\n            x         y\nrow       1.5         2\n"
-    );
+    assert_eq!(output, "A[1,2]\n       x    y\nrow  1.5    2\n");
     assert_eq!(
         code_of(&["matrix A = (1,2)", "matrix B = A * A"]),
         Some(503)

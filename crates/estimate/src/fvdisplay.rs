@@ -9,6 +9,7 @@ pub(crate) enum Line {
 struct Entry {
     header: Option<String>,
     label: String,
+    spaced: bool,
 }
 
 enum Part {
@@ -46,14 +47,17 @@ fn single(part: &Part) -> Entry {
         Part::Level(level, var) => Entry {
             header: Some(var.clone()),
             label: format!("{level} "),
+            spaced: false,
         },
         Part::Continuous(var, ts) if ts.is_empty() => Entry {
             header: None,
             label: var.clone(),
+            spaced: false,
         },
         Part::Continuous(var, ts) => Entry {
             header: Some(var.clone()),
             label: ts_display(ts),
+            spaced: false,
         },
     }
 }
@@ -63,9 +67,11 @@ fn entry(name: &str) -> Entry {
         return Entry {
             header: None,
             label: name.to_string(),
+            spaced: false,
         };
     }
-    let texts: Vec<&str> = name.split('#').collect();
+    let mut texts: Vec<&str> = name.split('#').collect();
+    texts.sort_by_key(|text| !text.starts_with(|c: char| c.is_ascii_digit()));
     let parts: Vec<Part> = texts.iter().map(|text| parse_part(text)).collect();
     if let [part] = parts.as_slice() {
         return single(part);
@@ -87,9 +93,17 @@ fn entry(name: &str) -> Entry {
             Part::Continuous(..) => None,
         })
         .collect();
+    if levels.is_empty() {
+        return Entry {
+            header: None,
+            label: header,
+            spaced: true,
+        };
+    }
     Entry {
         header: Some(header),
         label: format!("{} ", levels.join("#")),
+        spaced: false,
     }
 }
 
@@ -104,6 +118,7 @@ fn inline_single_levels(names: &[String], mut entries: Vec<Entry>) -> Vec<Entry>
                 entries[index] = Entry {
                     header: None,
                     label: format!("{level}.{var}"),
+                    spaced: false,
                 };
             }
         }
@@ -114,10 +129,16 @@ fn inline_single_levels(names: &[String], mut entries: Vec<Entry>) -> Vec<Entry>
 pub(crate) fn layout(names: &[String]) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut previous_header: Option<String> = None;
+    let mut previous_spaced = false;
     let entries = inline_single_levels(names, names.iter().map(|name| entry(name)).collect());
     for (index, item) in entries.into_iter().enumerate() {
         if item.header.is_none() || item.header != previous_header {
-            if index > 0 && (item.header.is_some() || previous_header.is_some()) {
+            if index > 0
+                && (item.header.is_some()
+                    || previous_header.is_some()
+                    || item.spaced
+                    || previous_spaced)
+            {
                 lines.push(Line::Separator);
             }
             if let Some(header) = &item.header {
@@ -129,6 +150,7 @@ pub(crate) fn layout(names: &[String]) -> Vec<Line> {
             label: item.label,
         });
         previous_header = item.header;
+        previous_spaced = item.spaced;
     }
     lines
 }

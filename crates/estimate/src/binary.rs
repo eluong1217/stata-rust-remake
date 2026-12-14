@@ -129,7 +129,7 @@ fn iteration_log(fit: &BinaryFit, robust: bool) -> Vec<String> {
         .enumerate()
         .map(|(i, ll)| {
             format!(
-                "{:<15}log {} = {:>10}",
+                "{:<15}log {} = {:>10}  ",
                 format!("Iteration {i}:"),
                 likelihood_word(robust),
                 ll_text(*ll)
@@ -152,7 +152,7 @@ fn header(fit: &BinaryFit, link: Link, options: &Options) -> Vec<String> {
         title(link).to_string(),
         String::new(),
         String::new(),
-        format!("Log {} = {}", likelihood_word(robust), ll_text(fit.ll)),
+        format!("Log {} = {:>10}", likelihood_word(robust), ll_text(fit.ll)),
     ];
     let mut right = vec![
         format!("{:<16}={:>11}", "Number of obs", fit.n),

@@ -473,40 +473,83 @@ fn cell_text(value: f64, compact: bool) -> String {
     }
 }
 
+fn split_factor_name(name: &str) -> (String, String) {
+    let numbered = name
+        .split_once('.')
+        .filter(|(head, _)| !head.is_empty() && head.chars().all(|c| c.is_ascii_alphanumeric()));
+    match numbered {
+        Some((head, rest)) if head.starts_with(|c: char| c.is_ascii_digit()) => {
+            (format!("{head}."), rest.to_string())
+        }
+        _ => (String::new(), name.to_string()),
+    }
+}
+
 fn list_lines(name: &str, matrix: &Matrix) -> Vec<String> {
     let compact = matrix
         .cells
         .iter()
         .all(|value| value.is_finite() && value.fract() == 0.0 && value.abs() < 1e9);
     let label_width = matrix.row_names.iter().map(String::len).max().unwrap_or(0);
-    let (separator, minimum) = if compact { (2, 0) } else { (1, 9) };
+    let parts: Vec<(String, String)> = matrix
+        .col_names
+        .iter()
+        .map(|name| split_factor_name(name))
+        .collect();
+    let split = parts.iter().any(|(top, _)| !top.is_empty());
+    let name_width = |col: usize| {
+        let (top, bottom) = &parts[col];
+        if split {
+            top.len().max(bottom.len())
+        } else {
+            matrix.col_names[col].len()
+        }
+    };
+    let texts: Vec<Vec<String>> = (0..matrix.rows)
+        .map(|row| {
+            (0..matrix.cols)
+                .map(|col| cell_text(matrix.at(row, col), compact))
+                .collect()
+        })
+        .collect();
+    let uniform = (0..matrix.cols)
+        .map(name_width)
+        .chain(texts.iter().flatten().map(String::len))
+        .max()
+        .unwrap_or(0);
     let widths: Vec<usize> = (0..matrix.cols)
         .map(|col| {
-            let cells = (0..matrix.rows).map(|row| cell_text(matrix.at(row, col), compact).len());
-            cells
-                .chain([matrix.col_names[col].len(), minimum])
-                .max()
-                .unwrap_or(minimum)
+            if compact {
+                texts
+                    .iter()
+                    .map(|row| row[col].len())
+                    .chain([name_width(col)])
+                    .max()
+                    .unwrap_or(0)
+                    + 2
+            } else {
+                uniform + 2
+            }
         })
         .collect();
     let mut lines = vec![format!("{name}[{},{}]", matrix.rows, matrix.cols)];
-    let mut header = " ".repeat(label_width);
-    for (col, width) in widths.iter().enumerate() {
-        header.push_str(&format!(
-            "{}{:>width$}",
-            " ".repeat(separator),
-            matrix.col_names[col]
-        ));
-    }
-    lines.push(header);
-    for row in 0..matrix.rows {
-        let mut line = format!("{:<label_width$}", matrix.row_names[row]);
+    let head = |pick: fn(&(String, String)) -> &String| {
+        let mut line = " ".repeat(label_width);
         for (col, width) in widths.iter().enumerate() {
-            line.push_str(&format!(
-                "{}{:>width$}",
-                " ".repeat(separator),
-                cell_text(matrix.at(row, col), compact)
-            ));
+            line.push_str(&format!("{:>width$}", pick(&parts[col])));
+        }
+        line
+    };
+    if split {
+        lines.push(format!(" {}", head(|part| &part.0)));
+        lines.push(head(|part| &part.1));
+    } else {
+        lines.push(head(|part| &part.1));
+    }
+    for row in 0..matrix.rows {
+        let mut line = format!("{:>label_width$}", matrix.row_names[row]);
+        for (col, width) in widths.iter().enumerate() {
+            line.push_str(&format!("{:>width$}", texts[row][col]));
         }
         lines.push(line);
     }

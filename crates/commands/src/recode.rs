@@ -6,7 +6,7 @@ use opendo_eval::{evaluate, Column};
 use opendo_lang::{Command, Context, Expr, StataError};
 
 use crate::select::{
-    data_error, eval_error, invalid_syntax, plural, resolve_names, selected_rows, varlist_required,
+    data_error, eval_error, invalid_syntax, resolve_names, selected_rows, varlist_required,
 };
 use crate::state::DataState;
 use crate::support::{check_options, find_option, option_text};
@@ -174,25 +174,26 @@ fn recode_values(
     rules: &[Rule],
     selected: &[bool],
     copyrest: bool,
-    test: bool,
-) -> Result<Vec<NumericValue>, StataError> {
+) -> Vec<NumericValue> {
     let unmatched = NumericValue::missing(MissingCode::SYSTEM);
     old.iter()
         .zip(selected)
         .map(|(&value, &chosen)| {
-            let rest = if copyrest { value } else { unmatched };
             if !chosen {
-                return Ok(rest);
+                return if copyrest { value } else { unmatched };
             }
-            if test && rules.iter().filter(|rule| rule.overlaps(value)).count() > 1 {
-                return Err(StataError::new(198, "rules overlap"));
-            }
-            Ok(rules
+            rules
                 .iter()
                 .find(|rule| rule.matches(value))
-                .map_or(rest, |rule| rule.target))
+                .map_or(value, |rule| rule.target)
         })
         .collect()
+}
+
+fn rules_overlap(old: &[NumericValue], rules: &[Rule], selected: &[bool]) -> bool {
+    old.iter().zip(selected).any(|(&value, &chosen)| {
+        chosen && rules.iter().filter(|rule| rule.overlaps(value)).count() > 1
+    })
 }
 
 fn value_label_entries(rules: &[Rule]) -> BTreeMap<i32, String> {
@@ -263,10 +264,10 @@ impl StataCommand<DataState> for Recode {
         let inputs = resolve_names(varlist, &state.data)?;
         let outputs = output_names(command, &inputs)?;
         let in_place = outputs == inputs;
-        let copyrest = in_place || find_option(command, "copyrest", 4).is_some();
         let test = find_option(command, "test", 4).is_some();
         let selected = selected_rows(command, &state.data)?;
         let mut computed = Vec::new();
+        let mut overlapped = false;
         for (input, output) in inputs.iter().zip(&outputs) {
             if !in_place && state.data.has_variable(output) {
                 return Err(StataError::new(
@@ -275,7 +276,13 @@ impl StataCommand<DataState> for Recode {
                 ));
             }
             let old = numeric_column(input, state)?;
-            let new = recode_values(&old, &rules, &selected, copyrest, test)?;
+            overlapped = overlapped || (test && rules_overlap(&old, &rules, &selected));
+            let new = recode_values(
+                &old,
+                &rules,
+                &selected,
+                in_place || find_option(command, "copyrest", 4).is_some(),
+            );
             let differences = old
                 .iter()
                 .zip(&new)
@@ -317,18 +324,15 @@ impl StataCommand<DataState> for Recode {
             }
             if !context.quiet {
                 let message = if in_place {
-                    let count = plural(differences, "change", "changes");
-                    if inputs.len() == 1 {
-                        format!("({count} made)")
-                    } else {
-                        format!("({count} made to {output})")
-                    }
+                    format!("({output}: {differences} changes made)")
                 } else {
-                    let count = plural(differences, "difference", "differences");
-                    format!("({count} between {input} and {output})")
+                    format!("({differences} differences between {input} and {output})")
                 };
                 state.print(&message);
             }
+        }
+        if overlapped && !context.quiet {
+            state.print("(transformation rules \"overlapped\")");
         }
         if let Some(name) = label_name {
             let mut table = state

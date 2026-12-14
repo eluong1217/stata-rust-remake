@@ -69,3 +69,8 @@ fn table_has_stata_layout() {
     assert!(lines[3].contains(".6"));
     assert!(lines[4].contains("2.2"));
 }
+
+#[test]
+fn t_quantile_is_accurate_to_ten_digits() {
+    assert!((t_quantile(0.05, 6.0) - 2.446_911_851_144_979).abs() < 1e-11);
+}

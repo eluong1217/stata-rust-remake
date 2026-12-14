@@ -27,7 +27,21 @@ pub(crate) fn current(state: &DataState) -> Result<&EStore, StataError> {
 pub(crate) fn install(state: &mut DataState, mut store: EStore, mask: Vec<bool>) {
     state.data.set_estimation_sample(Some(mask.clone()));
     store.sample = mask;
+    publish(state, &store);
     state.estimates = Some(Box::new(store));
+}
+
+fn publish(state: &mut DataState, store: &EStore) {
+    let e = &mut state.results.e;
+    e.clear();
+    for (name, value) in &store.scalars {
+        e.set_scalar(name, Value::number(*value));
+    }
+    e.macros = store
+        .macros
+        .iter()
+        .map(|(name, text)| (name.clone(), text.clone()))
+        .collect();
 }
 
 fn expression_text(command: &Command) -> String {
@@ -432,7 +446,10 @@ impl StataCommand<DataState> for Estimates {
         };
         match *action {
             "store" => {
-                let store = current(state)?.clone();
+                let mut store = current(state)?.clone();
+                if let Some(mask) = state.data.estimation_sample() {
+                    store.sample = mask.to_vec();
+                }
                 state
                     .stored_estimates
                     .insert((*name).to_string(), Box::new(store));
@@ -447,7 +464,9 @@ impl StataCommand<DataState> for Estimates {
                     })?
                     .clone();
                 state.data.set_estimation_sample(Some(store.sample.clone()));
+                publish(state, &store);
                 state.estimates = Some(Box::new(store));
+                state.print(&format!("(results {name} are active now)"));
             }
             _ => return Err(StataError::new(198, "invalid syntax")),
         }

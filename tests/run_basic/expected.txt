@@ -19,11 +19,11 @@ file {DTA} saved
        _cons |   1.181818   .5466188     2.16   0.056    -.0361244    2.399761
 ------------------------------------------------------------------------------
 . logit d x
-Iteration 0:   log likelihood = -8.1503192
-Iteration 1:   log likelihood = -7.0542827
-Iteration 2:   log likelihood = -7.0479972
-Iteration 3:   log likelihood = -7.0479958
-Iteration 4:   log likelihood = -7.0479958
+Iteration 0:   log likelihood = -8.1503192  
+Iteration 1:   log likelihood = -7.0542827  
+Iteration 2:   log likelihood = -7.0479972  
+Iteration 3:   log likelihood = -7.0479958  
+Iteration 4:   log likelihood = -7.0479958  
 
 Logistic regression                               Number of obs   =         12
                                                   LR chi2(1)      =       2.20
