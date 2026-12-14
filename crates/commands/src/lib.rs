@@ -5,6 +5,7 @@ mod describe;
 mod display;
 mod egen;
 mod estout;
+mod export_excel;
 mod files;
 mod generate;
 mod graph;

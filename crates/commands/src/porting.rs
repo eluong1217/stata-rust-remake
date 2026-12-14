@@ -8,6 +8,7 @@ use opendo_data::{
 use opendo_eval::Column;
 use opendo_lang::{Command, Context, StataError};
 
+use crate::export_excel::export_excel;
 use crate::io::{data_error_io, options_text, resolve, split_selection, split_using};
 use crate::select::{
     data_error, has_row_selection, invalid_syntax, option, reject_options, resolve_names,
@@ -38,11 +39,11 @@ fn unquote(text: &str) -> &str {
     text.trim().trim_matches('"')
 }
 
-fn argument<'a>(command: &'a Command, name: &str) -> Option<&'a str> {
+pub(crate) fn argument<'a>(command: &'a Command, name: &str) -> Option<&'a str> {
     option(command, name)?.as_deref().map(unquote)
 }
 
-fn has_flag(command: &Command, name: &str) -> bool {
+pub(crate) fn has_flag(command: &Command, name: &str) -> bool {
     option(command, name).is_some()
 }
 
@@ -194,7 +195,8 @@ fn import_excel(state: &mut DataState, command: &Command, file: &str) -> Result<
     let names = if has_flag(command, "firstrow") && !rows.is_empty() {
         rows.remove(0)
     } else {
-        (0..width).map(column_letters).collect()
+        let first = range.start().map_or(0, |(_, column)| column as usize);
+        (first..first + width).map(column_letters).collect()
     };
     let data = dataset_from_cells(names, rows).map_err(|e| io_error(file, e))?;
     install(state, data, file);
@@ -250,7 +252,7 @@ impl StataCommand<DataState> for Export {
         3
     }
     fn syntax(&self) -> &'static str {
-        "delimited [varlist] using filename [if] [in] [, replace delimiter() novarnames]"
+        "delimited [varlist] using filename [if] [in] [, replace delimiter() novarnames] | excel [varlist] using filename [if] [in] [, sheet(\"name\"[, modify|replace]) firstrow(variables|varlabels) cell(start) replace nolabel keepcellfmt]"
     }
     fn run(
         &self,
@@ -259,8 +261,8 @@ impl StataCommand<DataState> for Export {
         context: Context,
     ) -> Result<(), StataError> {
         let target = target(command)?;
-        if !matches!(target.kind, Kind::Delimited) {
-            return Err(invalid_syntax());
+        if matches!(target.kind, Kind::Excel) {
+            return export_excel(state, command, context, &target.file, &target.spec);
         }
         reject_options(
             command,
