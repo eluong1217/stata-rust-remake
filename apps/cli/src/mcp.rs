@@ -1,16 +1,27 @@
 use std::io::{self, BufRead, Write};
 
+use std::time::Instant;
+
+use crate::guard::{Guard, GuardedHost, McpConfig};
 use crate::results_json::{data_json, results_json, DEFAULT_ROW_CAP};
+use crate::snapshots::{Saved, Snapshots};
 use opendo_estimate::Frontend;
 use opendo_lang::{run_source, Session};
 use serde_json::{json, Value};
 
 const PROTOCOL_VERSION: &str = "2024-11-05";
 
-#[derive(Default)]
 pub struct McpServer {
     frontend: Frontend,
     session: Session,
+    config: McpConfig,
+    snapshots: Snapshots,
+}
+
+impl Default for McpServer {
+    fn default() -> Self {
+        McpServer::new(McpConfig::default())
+    }
 }
 
 fn text_property(description: &str) -> Value {
@@ -51,6 +62,30 @@ fn tool_list() -> Value {
                 "in": text_property("in range, e.g. 1/10"),
                 "rows": {"type": "integer", "description": "row cap (default 100)"},
             }),
+            &[],
+        ),
+        tool(
+            "snapshot",
+            "Save the dataset, r()/e() results and macros of the session under a name (default snapshotN). Reusing a name replaces it; the oldest snapshot is evicted past the server cap.",
+            json!({"name": text_property("snapshot name")}),
+            &[],
+        ),
+        tool(
+            "restore",
+            "Restore a named snapshot into the session.",
+            json!({"name": text_property("snapshot name")}),
+            &["name"],
+        ),
+        tool(
+            "snapshots",
+            "List the kept snapshots, oldest first.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "undo",
+            "Restore the session to the state from before the last run_do.",
+            json!({}),
             &[],
         ),
         tool(
@@ -98,7 +133,12 @@ fn structured_result(text: String, is_error: bool, structured: Value) -> Value {
     })
 }
 
-fn cli_tool(name: &str, arguments: &Value) -> Result<String, String> {
+fn cli_tool(
+    name: &str,
+    arguments: &Value,
+    guard: &Guard,
+    directory: Option<&std::path::Path>,
+) -> Result<String, String> {
     let file = argument(arguments, "file").ok_or("missing argument: file\nr(198);")?;
     let mut args = vec![name.to_string(), file.to_string()];
     if name == "list" {
@@ -108,14 +148,84 @@ fn cli_tool(name: &str, arguments: &Value) -> Result<String, String> {
     } else if name == "export" {
         let format = argument(arguments, "format").ok_or("missing argument: format\nr(198);")?;
         args.extend(["--to".to_string(), format.to_string()]);
-        if let Some(out) = argument(arguments, "out") {
-            args.extend(["--out".to_string(), out.to_string()]);
-        }
+        let default_out = std::path::Path::new(file).with_extension(format);
+        let out = argument(arguments, "out")
+            .map_or_else(|| default_out.display().to_string(), str::to_string);
+        guard
+            .check_write(directory, &out)
+            .map_err(|e| format!("{}\nr({});", e.message, e.rc))?;
+        args.extend(["--out".to_string(), out]);
     }
     crate::run(&args).map_err(|e| format!("{e}\nr({});", e.return_code()))
 }
 
 impl McpServer {
+    pub fn new(config: McpConfig) -> Self {
+        let mut frontend = Frontend::default();
+        if let Some(root) = &config.root {
+            frontend.state.directory = Some(root.clone());
+        }
+        McpServer {
+            frontend,
+            session: Session::default(),
+            snapshots: Snapshots::new(config.max_snapshots),
+            config,
+        }
+    }
+
+    fn capture(&self) -> Saved {
+        Saved::capture(&self.frontend, &self.session)
+    }
+
+    fn snapshot_list(&self) -> Value {
+        let items: Vec<Value> = self
+            .snapshots
+            .list()
+            .map(|(name, saved)| {
+                json!({"name": name, "N": saved.observations(), "variables": saved.variables()})
+            })
+            .collect();
+        json!({"snapshots": items, "cap": self.config.max_snapshots})
+    }
+
+    fn snapshot(&mut self, arguments: &Value) -> Value {
+        let saved = self.capture();
+        let name = self.snapshots.save(argument(arguments, "name"), saved);
+        let mut structured = self.snapshot_list();
+        structured["name"] = json!(name);
+        structured_result(format!("snapshot {name} saved"), false, structured)
+    }
+
+    fn restore(&mut self, arguments: &Value) -> Value {
+        let Some(name) = argument(arguments, "name") else {
+            return self.failure(198, "restore needs a name".to_string());
+        };
+        let Some(saved) = self.snapshots.get(name) else {
+            return self.failure(111, format!("snapshot {name} not found"));
+        };
+        saved.apply(&mut self.frontend, &mut self.session);
+        let structured = self.results(self.session.rc);
+        structured_result(format!("snapshot {name} restored"), false, structured)
+    }
+
+    fn snapshots_tool(&self) -> Value {
+        let structured = self.snapshot_list();
+        structured_result(structured.to_string(), false, structured)
+    }
+
+    fn undo(&mut self) -> Value {
+        let Some(saved) = self.snapshots.pop_undo() else {
+            return self.failure(198, "nothing to undo".to_string());
+        };
+        saved.apply(&mut self.frontend, &mut self.session);
+        let structured = self.results(self.session.rc);
+        structured_result(
+            "state before the last run_do restored".to_string(),
+            false,
+            structured,
+        )
+    }
+
     fn run_do(&mut self, arguments: &Value) -> Value {
         let (file, source) = match (argument(arguments, "path"), argument(arguments, "source")) {
             (Some(path), _) => match std::fs::read_to_string(path) {
@@ -125,7 +235,14 @@ impl McpServer {
             (None, Some(source)) => ("mcp.do".to_string(), source.to_string()),
             (None, None) => return self.failure(198, "run_do needs path or source".to_string()),
         };
-        let result = run_source(&mut self.session, &file, &source, &mut self.frontend);
+        let before = self.capture();
+        self.snapshots.push_undo(before);
+        let mut host = GuardedHost {
+            frontend: &mut self.frontend,
+            config: &self.config,
+            deadline: self.config.time_limit.map(|limit| Instant::now() + limit),
+        };
+        let result = run_source(&mut self.session, &file, &source, &mut host);
         let mut text = std::mem::take(&mut self.frontend.state.output);
         let rc = result.as_ref().err().map_or(0, |error| error.rc);
         if let Err(error) = &result {
@@ -170,7 +287,17 @@ impl McpServer {
                 structured_result(structured.to_string(), false, structured)
             }
             "data" => self.data(&arguments),
-            name @ ("describe" | "list" | "export") => tool_result(cli_tool(name, &arguments)),
+            "snapshot" => self.snapshot(&arguments),
+            "restore" => self.restore(&arguments),
+            "snapshots" => self.snapshots_tool(),
+            "undo" => self.undo(),
+            name @ ("describe" | "list" | "export") => {
+                let guard = Guard {
+                    config: &self.config,
+                };
+                let directory = self.frontend.state.directory.as_deref();
+                tool_result(cli_tool(name, &arguments, &guard, directory))
+            }
             _ => return None,
         })
     }

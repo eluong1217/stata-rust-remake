@@ -1,9 +1,11 @@
 mod describe;
 mod error;
 mod export;
+mod guard;
 mod list;
 mod mcp;
 mod results_json;
+mod snapshots;
 
 use std::fs::File;
 use std::io::BufReader;
@@ -17,6 +19,7 @@ use opendo_output::LoggedFrontend;
 pub use describe::describe;
 pub use error::CliError;
 pub use export::{export, ExportFormat};
+pub use guard::McpConfig;
 pub use list::list;
 pub use mcp::McpServer;
 
@@ -35,7 +38,7 @@ pub fn load(path: &Path) -> Result<Loaded, CliError> {
 
 fn usage() -> CliError {
     CliError::Usage(
-        "usage: opendo describe FILE | list FILE [--rows N] | export FILE --to csv|parquet [--out PATH] | run FILE.do | mcp"
+        "usage: opendo describe FILE | list FILE [--rows N] | export FILE --to csv|parquet [--out PATH] | run FILE.do | mcp [--root DIR] [--read-only] [--time-limit SECS] [--max-snapshots N]"
             .to_string(),
     )
 }

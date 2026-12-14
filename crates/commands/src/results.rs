@@ -61,7 +61,7 @@ impl Matrix {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct ReturnStore {
     pub scalars: Vec<(String, Value)>,
     pub macros: Vec<(String, String)>,
@@ -86,7 +86,7 @@ impl ReturnStore {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Results {
     pub scalars: BTreeMap<String, Value>,
     pub matrices: BTreeMap<String, Matrix>,
