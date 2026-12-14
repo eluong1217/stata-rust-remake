@@ -1,6 +1,7 @@
 mod ado;
 mod aggregate;
 mod convert;
+mod delimited;
 mod describe;
 mod display;
 mod egen;

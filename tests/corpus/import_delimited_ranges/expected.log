@@ -1,0 +1,209 @@
+---------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/.claude/workt
+> rees/agent-ac181fc12c708aa4e/tests/corpus/import_delimited_ranges/expected.log
+  log type:  text
+ opened on:  14 Dec 2026, 10:54:50
+
+. import delimited using n.csv, clear rowrange(3:4)
+(3 vars, 2 obs)
+
+. list
+
+     +-----------+
+     | a   b   c |
+     |-----------|
+  1. | 4   5   6 |
+  2. | 7   8   9 |
+     +-----------+
+
+. import delimited using n.csv, clear rowrange(3:4) varnames(nonames)
+(3 vars, 2 obs)
+
+. list
+
+     +--------------+
+     | v1   v2   v3 |
+     |--------------|
+  1. |  4    5    6 |
+  2. |  7    8    9 |
+     +--------------+
+
+. import delimited using n.csv, clear rowrange(:3)
+(3 vars, 2 obs)
+
+. list
+
+     +-----------+
+     | a   b   c |
+     |-----------|
+  1. | 1   2   3 |
+  2. | 4   5   6 |
+     +-----------+
+
+. import delimited using n.csv, clear colrange(2:3)
+(2 vars, 4 obs)
+
+. list
+
+     +---------+
+     |  b    c |
+     |---------|
+  1. |  2    3 |
+  2. |  5    6 |
+  3. |  8    9 |
+  4. | 11   12 |
+     +---------+
+
+. import delimited using n.csv, clear colrange(2:3) varnames(nonames)
+(2 vars, 5 obs)
+
+. list
+
+     +---------+
+     | v1   v2 |
+     |---------|
+  1. |  B    C |
+  2. |  2    3 |
+  3. |  5    6 |
+  4. |  8    9 |
+  5. | 11   12 |
+     +---------+
+
+. import delimited using skip.csv, clear varnames(2)
+(2 vars, 2 obs)
+
+. list
+
+     +----------+
+     | id   val |
+     |----------|
+  1. |  1     2 |
+  2. |  3     4 |
+     +----------+
+
+. capture noisily import delimited using n.csv, clear rowrange(4:2)
+4:2 is an invalid row range in rowrange() option
+start row is greater than end row
+
+. capture noisily import delimited using n.csv, clear colrange(3:2)
+3:2 is an invalid column range in colrange() option
+start column is greater than end column
+
+. capture noisily import delimited using n.csv, clear varnames(0)
+0: invalid row number in varnames() option
+
+. import delimited using text.csv, clear
+(2 vars, 3 obs)
+
+. list
+
+     +---------+
+     | v1   v2 |
+     |---------|
+  1. |  p    q |
+  2. |  x    y |
+  3. | zz    w |
+     +---------+
+
+. import delimited using text.csv, clear varnames(1)
+(2 vars, 2 obs)
+
+. list
+
+     +--------+
+     |  p   q |
+     |--------|
+  1. |  x   y |
+  2. | zz   w |
+     +--------+
+
+. import delimited using names.csv, clear
+(10 vars, 1 obs)
+
+. describe
+
+Contains data
+  obs:             1                          
+ vars:            10                          
+ size:            10                          
+---------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+---------------------------------------------------------------------------------------
+ab              byte    %8.0g                 A b
+v2              byte    %8.0g                 a-b
+v3              byte    %8.0g                 
+v4              byte    %8.0g                 1
+_x              byte    %8.0g                 
+xy              byte    %8.0g                 x.y
+v7              byte    %8.0g                 in
+a               byte    %8.0g                 A
+v9              byte    %8.0g                 a
+total           byte    %8.0g                 Total
+---------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. import delimited using names.csv, clear case(upper)
+(10 vars, 1 obs)
+
+. describe
+
+Contains data
+  obs:             1                          
+ vars:            10                          
+ size:            10                          
+---------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+---------------------------------------------------------------------------------------
+AB              byte    %8.0g                 A b
+v2              byte    %8.0g                 a-b
+V3              byte    %8.0g                 
+V4              byte    %8.0g                 1
+_X              byte    %8.0g                 _x
+XY              byte    %8.0g                 x.y
+V7              byte    %8.0g                 in
+A               byte    %8.0g                 
+v9              byte    %8.0g                 a
+TOTAL           byte    %8.0g                 Total
+---------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. import delimited using names.csv, clear case(preserve)
+(10 vars, 1 obs)
+
+. describe
+
+Contains data
+  obs:             1                          
+ vars:            10                          
+ size:            10                          
+---------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+---------------------------------------------------------------------------------------
+Ab              byte    %8.0g                 A b
+ab              byte    %8.0g                 a-b
+v3              byte    %8.0g                 
+v4              byte    %8.0g                 1
+_x              byte    %8.0g                 
+xy              byte    %8.0g                 x.y
+v7              byte    %8.0g                 in
+A               byte    %8.0g                 
+a               byte    %8.0g                 
+Total           byte    %8.0g                 
+---------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. capture noisily import delimited using names.csv, clear case(foo)
+foo is an invalid case() argument;  use upper, lower, or preserve
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

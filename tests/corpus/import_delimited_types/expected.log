@@ -1,0 +1,203 @@
+---------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/.claude/workt
+> rees/agent-ac181fc12c708aa4e/tests/corpus/import_delimited_types/expected.log
+  log type:  text
+ opened on:  14 Dec 2026, 10:54:51
+
+. import delimited using t.csv, clear
+(3 vars, 3 obs)
+
+. describe
+
+Contains data
+  obs:             3                          
+ vars:             3                          
+ size:            27                          
+---------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+---------------------------------------------------------------------------------------
+k               int     %8.0g                 
+x               float   %9.0g                 
+s               str3    %9s                   
+---------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. import delimited using t.csv, clear asdouble
+(3 vars, 3 obs)
+
+. describe
+
+Contains data
+  obs:             3                          
+ vars:             3                          
+ size:            39                          
+---------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+---------------------------------------------------------------------------------------
+k               int     %8.0g                 
+x               double  %10.0g                
+s               str3    %9s                   
+---------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. import delimited using t.csv, clear asfloat
+(3 vars, 3 obs)
+
+. describe
+
+Contains data
+  obs:             3                          
+ vars:             3                          
+ size:            27                          
+---------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+---------------------------------------------------------------------------------------
+k               int     %8.0g                 
+x               float   %9.0g                 
+s               str3    %9s                   
+---------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. import delimited using t.csv, clear stringcols(1)
+(3 vars, 3 obs)
+
+. list
+
+     +-------------------+
+     |     k     x     s |
+     |-------------------|
+  1. | 00123   1.5     a |
+  2. |   007     2   2.5 |
+  3. |     5     3     x |
+     +-------------------+
+
+. import delimited using t.csv, clear stringcols(_all)
+(3 vars, 3 obs)
+
+. describe
+
+Contains data
+  obs:             3                          
+ vars:             3                          
+ size:            33                          
+---------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+---------------------------------------------------------------------------------------
+k               str5    %9s                   
+x               str3    %9s                   
+s               str3    %9s                   
+---------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. import delimited using t.csv, clear numericcols(3)
+(3 vars, 3 obs)
+
+. list
+
+     +-----------------+
+     |   k     x     s |
+     |-----------------|
+  1. | 123   1.5     . |
+  2. |   7     2   2.5 |
+  3. |   5     3     . |
+     +-----------------+
+
+. describe
+
+Contains data
+  obs:             3                          
+ vars:             3                          
+ size:            30                          
+---------------------------------------------------------------------------------------
+              storage   display    value
+variable name   type    format     label      variable label
+---------------------------------------------------------------------------------------
+k               int     %8.0g                 
+x               float   %9.0g                 
+s               float   %8.0g                 
+---------------------------------------------------------------------------------------
+Sorted by:  
+     Note:  dataset has changed since last saved
+
+. import delimited using sp.txt, clear delimiters(" ", collapse)
+(3 vars, 2 obs)
+
+. list
+
+     +-----------+
+     | x   y   z |
+     |-----------|
+  1. | 1   2   3 |
+  2. | 4   5   6 |
+     +-----------+
+
+. import delimited using sp.txt, clear delimiters(" ")
+(6 vars, 2 obs)
+
+. list
+
+     +--------------------------+
+     | x   y   v3   z   v5   v6 |
+     |--------------------------|
+  1. | 1   .    2   .    .    3 |
+  2. | 4   .    5   6    .    . |
+     +--------------------------+
+
+. import delimited using m.txt, clear delimiters("||")
+(3 vars, 1 obs)
+
+. list
+
+     +--------------+
+     | ab   v2   cd |
+     |--------------|
+  1. |  1    .    2 |
+     +--------------+
+
+. import delimited using m.txt, clear delimiters("||", asstring)
+(2 vars, 1 obs)
+
+. list
+
+     +---------+
+     | ab   cd |
+     |---------|
+  1. |  1    2 |
+     +---------+
+
+. import delimited using mix.txt, clear delimiters(whitespace)
+(4 vars, 1 obs)
+
+. list
+
+     +----------------+
+     | x   y   v3   z |
+     |----------------|
+  1. | 1   .    2   . |
+     +----------------+
+
+. import delimited using tab.txt, clear delimiters(tab)
+(2 vars, 1 obs)
+
+. list
+
+     +-------+
+     | x   y |
+     |-------|
+  1. | 1   2 |
+     +-------+
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

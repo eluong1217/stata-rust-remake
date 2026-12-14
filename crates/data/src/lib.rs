@@ -1,5 +1,7 @@
 mod csv_io;
 mod dataset;
+mod delimited_read;
+mod delimited_write;
 mod dta_bridge;
 mod error;
 mod frames;
@@ -13,6 +15,11 @@ mod variable;
 
 pub use csv_io::{dataset_from_cells, read_csv, read_delimited, write_csv, write_delimited};
 pub use dataset::Dataset;
+pub use delimited_read::{
+    read_delimited_with, BindQuotes, CaseMode, ColumnPick, Encoding, HeaderMode, ReadOptions,
+    ReadOutcome, ReservedNames, StripQuotes,
+};
+pub use delimited_write::{write_delimited_with, Quoting, WriteOptions};
 pub use dta_bridge::{dataset_from_dta, dataset_to_dta, read_dataset_dta, write_dataset_dta};
 pub use error::DataError;
 pub use frames::{FrameError, Frames, DEFAULT_FRAME};

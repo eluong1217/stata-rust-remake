@@ -1,0 +1,100 @@
+---------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  /Users/ericluong/Documents/godot-projects/stata-clone/claude/.claude/workt
+> rees/agent-ac181fc12c708aa4e/tests/corpus/export_delimited_options/expected.log
+  log type:  text
+ opened on:  14 Dec 2026, 10:54:51
+
+. import delimited using data.csv, clear bindquote(nobind) delimiters(";") asdouble
+(4 vars, 4 obs)
+
+. gen float f = d
+
+. replace b = .a in 3
+(1 real change made, 1 to missing)
+
+. label define yn 1 "one" 2 "two" 4 "four"
+
+. label values id yn
+
+. export delimited using o_a.csv, replace
+(note: file o_a.csv not found)
+file o_a.csv saved
+
+. type o_a.csv
+id,d,s,b,f
+one,.3333333333333333,plain,1,.33333334
+two,.6666666666666666,"has,comma",,.66666669
+3,1,"has""quote",.a,1
+four,1.333333333333333,plain,4,1.3333334
+
+. export delimited using o_b.csv, replace nolabel
+(note: file o_b.csv not found)
+file o_b.csv saved
+
+. type o_b.csv
+id,d,s,b,f
+1,.3333333333333333,plain,1,.33333334
+2,.6666666666666666,"has,comma",,.66666669
+3,1,"has""quote",.a,1
+4,1.333333333333333,plain,4,1.3333334
+
+. export delimited using o_c.csv, replace quote
+(note: file o_c.csv not found)
+file o_c.csv saved
+
+. type o_c.csv
+id,d,s,b,f
+"one",.3333333333333333,"plain",1,.33333334
+"two",.6666666666666666,"has,comma",,.66666669
+3,1,"has""quote",.a,1
+"four",1.333333333333333,"plain",4,1.3333334
+
+. export delimited id s using o_d.csv if id > 1, replace delimiter(tab) novarnames
+(note: file o_d.csv not found)
+file o_d.csv saved
+
+. type o_d.csv
+two     has,comma
+3       "has""quote"
+four    plain
+
+. export delimited s using o_e.csv, replace delimiter(";")
+(note: file o_e.csv not found)
+file o_e.csv saved
+
+. type o_e.csv
+s
+plain
+has,comma
+"has""quote"
+plain
+
+. export delimited using o_f, replace
+(note: file o_f.csv not found)
+file o_f.csv saved
+
+. type o_f.csv
+id,d,s,b,f
+one,.3333333333333333,plain,1,.33333334
+two,.6666666666666666,"has,comma",,.66666669
+3,1,"has""quote",.a,1
+four,1.333333333333333,plain,4,1.3333334
+
+. capture noisily export delimited using o_f.csv
+file o_f.csv already exists
+
+. capture noisily export delimited using o_g.csv, delimiter("ab")
+ab invalid character in delimiter() option
+
+. capture noisily export delimited foo using o_g.csv
+variable foo not found
+
+. capture noisily export delimited using o_g.csv, datafmt
+option datafmt not allowed
+
+. save expected, replace
+file expected.dta saved
+
+. 
+end of do-file

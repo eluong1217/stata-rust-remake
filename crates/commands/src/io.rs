@@ -48,13 +48,20 @@ pub(crate) fn read_dataset(path: &Path, name: &str) -> Result<(Dataset, String),
 
 pub(crate) fn options_text(command: &Command) -> &str {
     if command.options.is_empty() {
-        &command.raw
-    } else {
-        command
-            .raw
-            .rsplit_once(',')
-            .map_or(&command.raw, |(head, _)| head)
+        return &command.raw;
     }
+    let mut quoted = false;
+    let mut depth = 0_i32;
+    for (at, c) in command.raw.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => depth -= 1,
+            ',' if !quoted && depth == 0 => return &command.raw[..at],
+            _ => {}
+        }
+    }
+    &command.raw
 }
 
 pub(crate) fn split_using(head: &str) -> (Option<&str>, &str) {
