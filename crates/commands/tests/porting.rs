@@ -224,3 +224,69 @@ fn import_excel_reads_sheet() -> TestResult {
     );
     Ok(())
 }
+
+fn copy_fixture(state: &DataState, name: &str) -> TestResult {
+    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../data/tests/fixtures")
+        .join(name);
+    let directory = state.directory.clone().ok_or("no directory")?;
+    std::fs::copy(source, directory.join(name))?;
+    Ok(())
+}
+
+#[test]
+fn import_spss_reads_sav_and_zsav() -> TestResult {
+    let mut state = state("spss")?;
+    copy_fixture(&state, "sample.sav")?;
+    copy_fixture(&state, "sample.zsav")?;
+    run(&mut state, "import spss using sample.sav, clear")?;
+    assert_eq!(state.data.n_obs(), 4);
+    assert_eq!(state.data.n_vars(), 6);
+    assert_eq!(numbers(&state, "score")?[2], Some(3.25));
+    assert_eq!(texts(&state, "name")?[3], "delta");
+    assert_eq!(state.data.variable("sex")?.value_label(), Some("sex"));
+    assert_eq!(rc(&mut state, "import spss using sample.zsav"), Some(4));
+    run(
+        &mut state,
+        "import spss using sample.zsav, clear case(upper)",
+    )?;
+    assert!(state.data.has_variable("SCORE"));
+    assert_eq!(
+        rc(&mut state, "import spss using nope.sav, clear"),
+        Some(601)
+    );
+    assert_eq!(
+        rc(&mut state, "import spss using sample.sav, clear bogus"),
+        Some(198)
+    );
+    Ok(())
+}
+
+#[test]
+fn import_sas_reads_plain_and_compressed() -> TestResult {
+    let mut state = state("sas")?;
+    copy_fixture(&state, "sample.sas7bdat")?;
+    copy_fixture(&state, "sample_rle.sas7bdat")?;
+    for file in ["sample.sas7bdat", "sample_rle.sas7bdat"] {
+        run(&mut state, &format!("import sas using {file}, clear"))?;
+        assert_eq!(state.data.n_obs(), 4);
+        assert_eq!(numbers(&state, "born")?[1], Some(14609.0));
+        assert_eq!(state.data.variable("born")?.format(), "%td");
+        assert_eq!(texts(&state, "name")?[0], "alpha");
+    }
+    assert_eq!(
+        rc(
+            &mut state,
+            "import sas using sample.sas7bdat, clear case(bad)"
+        ),
+        Some(198)
+    );
+    assert_eq!(
+        rc(
+            &mut state,
+            "import sas using sample.sas7bdat, clear bcat(nope.sas7bcat)"
+        ),
+        Some(601)
+    );
+    Ok(())
+}

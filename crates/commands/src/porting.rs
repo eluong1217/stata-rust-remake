@@ -1,9 +1,10 @@
 use std::fs;
+use std::path::Path;
 
 use calamine::{open_workbook_auto, Data, Reader};
 use opendo_data::{
-    dataset_from_cells, read_delimited, write_delimited, Dataset, IoError, MissingCode,
-    NumericValue, StorageType,
+    dataset_from_cells, read_delimited, read_sas7bdat, read_spss, write_delimited, Dataset,
+    IoError, MissingCode, NumericValue, StorageType,
 };
 use opendo_eval::Column;
 use opendo_lang::{Command, Context, StataError};
@@ -27,6 +28,8 @@ pub fn register_porting(registry: &mut Registry<DataState>) {
 enum Kind {
     Delimited,
     Excel,
+    Sas,
+    Spss,
 }
 
 struct Target {
@@ -53,6 +56,8 @@ fn target(command: &Command) -> Result<Target, StataError> {
     let kind = match word {
         "delimited" | "delim" => Kind::Delimited,
         "excel" => Kind::Excel,
+        "sas" => Kind::Sas,
+        "spss" => Kind::Spss,
         _ => return Err(invalid_syntax()),
     };
     let (spec, file) = split_using(rest);
@@ -203,6 +208,38 @@ fn import_excel(state: &mut DataState, command: &Command, file: &str) -> Result<
     Ok(())
 }
 
+fn import_foreign(
+    state: &mut DataState,
+    command: &Command,
+    file: &str,
+    sas: bool,
+) -> Result<(), StataError> {
+    let allowed: &[&str] = if sas {
+        &["clear", "case", "bcat"]
+    } else {
+        &["clear", "case"]
+    };
+    reject_options(command, allowed)?;
+    let case = argument(command, "case").unwrap_or("lower");
+    if !matches!(case, "lower" | "upper" | "preserve") {
+        return Err(StataError::new(198, "option case() invalid"));
+    }
+    guard_replace(state, command)?;
+    let path = resolve(state, file);
+    let mut data = if sas {
+        let catalog = argument(command, "bcat").map(|name| resolve(state, name));
+        read_sas7bdat(path.as_ref(), catalog.as_deref().map(Path::new))
+    } else {
+        read_spss(path.as_ref())
+    }
+    .map_err(|e| io_error(file, e))?;
+    apply_case(&mut data, case)?;
+    install(state, data, file);
+    state.source = None;
+    state.changed = true;
+    Ok(())
+}
+
 struct Import;
 
 impl StataCommand<DataState> for Import {
@@ -213,7 +250,7 @@ impl StataCommand<DataState> for Import {
         3
     }
     fn syntax(&self) -> &'static str {
-        "delimited using filename [, clear delimiters() varnames() case()] | excel using filename [, clear firstrow sheet()]"
+        "delimited using filename [, clear delimiters() varnames() case()] | excel using filename [, clear firstrow sheet()] | sas using filename [, clear case() bcat()] | spss using filename [, clear case()]"
     }
     fn run(
         &self,
@@ -225,6 +262,8 @@ impl StataCommand<DataState> for Import {
         match target.kind {
             Kind::Delimited => import_delimited(state, command, context, &target.file),
             Kind::Excel => import_excel(state, command, &target.file),
+            Kind::Sas => import_foreign(state, command, &target.file, true),
+            Kind::Spss => import_foreign(state, command, &target.file, false),
         }
     }
 }

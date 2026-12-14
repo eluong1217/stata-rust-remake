@@ -2,12 +2,15 @@ mod csv_io;
 mod dataset;
 mod dta_bridge;
 mod error;
+mod foreign_io;
 mod frames;
 mod io_error;
 mod missing;
 mod name;
 mod parquet_io;
+mod sas_io;
 mod sort;
+mod spss_io;
 mod storage;
 mod variable;
 
@@ -22,6 +25,8 @@ pub use missing::{
 };
 pub use name::{validate_name, MAX_NAME_LEN};
 pub use parquet_io::{read_parquet, write_parquet};
+pub use sas_io::read_sas7bdat;
 pub use sort::{gsort_order, sort_order, SortKeySpec};
+pub use spss_io::read_spss;
 pub use storage::{StorageType, MAX_STR_LEN};
 pub use variable::Variable;

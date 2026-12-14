@@ -11,9 +11,12 @@ arrow-buffer = "60.2.0"
 arrow-cast = "60.2.0"
 arrow-schema = "60.2.0"
 arrow-select = "60.2.0"
+ambers = "0.6.0"
+arrow57 = { package = "arrow", version = "57", default-features = false }
 csv = "1"
 opendo-dta = { path = "../dta" }
 parquet = { version = "60.2.0", default-features = false, features = ["arrow"] }
+sas7bdat = "0.10.5"
 thiserror = "2.0.21"
 
 [dev-dependencies]
