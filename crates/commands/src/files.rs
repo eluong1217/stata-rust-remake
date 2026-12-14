@@ -13,6 +13,8 @@ pub fn register_files(registry: &mut Registry<DataState>) {
     registry.register(Box::new(Dir("dir")));
     registry.register(Box::new(Dir("ls")));
     registry.register(Box::new(Type));
+    registry.register(Box::new(Erase("erase")));
+    registry.register(Box::new(Erase("rm")));
     registry.register(Box::new(Version));
     registry.register(Box::new(Help));
 }
@@ -300,9 +302,146 @@ impl StataCommand<DataState> for Type {
     }
 }
 
+struct Erase(&'static str);
+
+impl StataCommand<DataState> for Erase {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+    fn min_abbrev(&self) -> usize {
+        self.0.len()
+    }
+    fn syntax(&self) -> &'static str {
+        "filename"
+    }
+    fn run(
+        &self,
+        command: &Command,
+        state: &mut DataState,
+        _context: Context,
+    ) -> Result<(), StataError> {
+        let name = single_file_name(&command.arguments)?;
+        erase_file(state, &name)
+    }
+}
+
+fn single_file_name(arguments: &str) -> Result<String, StataError> {
+    let text = arguments.trim();
+    let invalid = || StataError::new(198, "invalid file specification");
+    let (name, rest) = if let Some(quoted) = text.strip_prefix("`\"") {
+        let end = quoted.find("\"'").ok_or_else(invalid)?;
+        (&quoted[..end], &quoted[end + 2..])
+    } else if let Some(quoted) = text.strip_prefix('"') {
+        match quoted.find('"') {
+            Some(end) => (&quoted[..end], &quoted[end + 1..]),
+            None => (quoted, ""),
+        }
+    } else {
+        match text.find(char::is_whitespace) {
+            Some(end) => (&text[..end], &text[end..]),
+            None => (text, ""),
+        }
+    };
+    if name.is_empty() {
+        return Err(invalid());
+    }
+    match rest.split_whitespace().next() {
+        Some(extra) => Err(StataError::new(198, format!("invalid '{extra}' "))),
+        None => Ok(name.to_string()),
+    }
+}
+
+fn erase_file(state: &DataState, name: &str) -> Result<(), StataError> {
+    let path = resolve(state, name);
+    let metadata =
+        fs::metadata(&path).map_err(|_| StataError::new(601, format!("file {name} not found")))?;
+    if metadata.is_dir() {
+        return Err(StataError::new(
+            608,
+            format!("file {name} is read-only; cannot be modified or erased"),
+        ));
+    }
+    fs::remove_file(&path).map_err(|_| {
+        StataError::new(
+            608,
+            format!("file {name} is read-only; cannot be modified or erased"),
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn erase_fixture(name: &str) -> Result<DataState, std::io::Error> {
+        let root = fs::canonicalize(std::env::temp_dir())?.join(name);
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("sub"))?;
+        fs::write(root.join("a.txt"), "x")?;
+        fs::write(root.join("sp ace.txt"), "x")?;
+        let mut state = DataState::new();
+        state.directory = Some(root);
+        Ok(state)
+    }
+
+    fn rc_of(result: Result<String, StataError>, state: &DataState) -> (i32, String) {
+        let error = result
+            .and_then(|name| erase_file(state, &name).map(|_| String::new()))
+            .err();
+        match error {
+            Some(e) => (e.rc, e.message),
+            None => (0, String::new()),
+        }
+    }
+
+    #[test]
+    fn erase_removes_file_then_reports_601() -> Result<(), Box<dyn std::error::Error>> {
+        let state = erase_fixture("opendo-erase-a")?;
+        assert_eq!(rc_of(single_file_name("a.txt"), &state), (0, String::new()));
+        assert!(!resolve(&state, "a.txt").exists());
+        assert_eq!(
+            rc_of(single_file_name("a.txt"), &state),
+            (601, "file a.txt not found".to_string())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn erase_quoted_name_with_space() -> Result<(), Box<dyn std::error::Error>> {
+        let state = erase_fixture("opendo-erase-b")?;
+        assert_eq!(
+            rc_of(single_file_name("\"sp ace.txt\""), &state),
+            (0, String::new())
+        );
+        assert!(!resolve(&state, "sp ace.txt").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn erase_directory_is_608() -> Result<(), Box<dyn std::error::Error>> {
+        let state = erase_fixture("opendo-erase-c")?;
+        assert_eq!(
+            rc_of(single_file_name("sub"), &state),
+            (
+                608,
+                "file sub is read-only; cannot be modified or erased".to_string()
+            )
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn erase_argument_errors_are_198() {
+        assert_eq!(
+            single_file_name("").err().map(|e| e.message),
+            Some("invalid file specification".to_string())
+        );
+        assert_eq!(single_file_name("\"\"").err().map(|e| e.rc), Some(198));
+        assert_eq!(
+            single_file_name("a.txt b.txt").err().map(|e| e.message),
+            Some("invalid 'b.txt' ".to_string())
+        );
+    }
 
     fn home_fixture(name: &str) -> Result<PathBuf, std::io::Error> {
         let home = fs::canonicalize(std::env::temp_dir())?.join(name);
